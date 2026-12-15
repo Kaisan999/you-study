@@ -29,11 +29,7 @@ class StudyReminderReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "you_study_reminder_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                channelId,
-                "Daily Target Reminders",
-                NotificationManager.IMPORTANCE_HIGH
-            )
+            val ch = NotificationChannel(channelId, "Daily Target Reminders", NotificationManager.IMPORTANCE_HIGH)
             nm.createNotificationChannel(ch)
         }
 
@@ -46,7 +42,7 @@ class StudyReminderReceiver : BroadcastReceiver() {
         val notif = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_you_study_logo)
             .setContentTitle("You Study • Daily Target Pending!")
-            .setContentText("Aaj ka goal poora karne ke liye $remaining min baaki hain. Abhi 25 min session start karein!")
+            .setContentText("Aaj ka goal poora karne ke liye $remaining min baaki hain. Abhi session start karein!")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pi)
@@ -70,16 +66,9 @@ class StudyReminderReceiver : BroadcastReceiver() {
                     set(Calendar.HOUR_OF_DAY, hour)
                     set(Calendar.MINUTE, minute)
                     set(Calendar.SECOND, 0)
-                    if (timeInMillis <= System.currentTimeMillis()) {
-                        add(Calendar.DAY_OF_YEAR, 1)
-                    }
+                    if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
                 }
-                am.setInexactRepeating(
-                    AlarmManager.RTC_WAKEUP,
-                    cal.timeInMillis,
-                    AlarmManager.INTERVAL_DAY,
-                    pi
-                )
+                am.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
             }
         }
 
@@ -96,9 +85,7 @@ class StudyReminderReceiver : BroadcastReceiver() {
         }
 
         fun sendTestReminder(context: Context) {
-            val intent = Intent(context, StudyReminderReceiver::class.java).apply {
-                putExtra("is_test", true)
-            }
+            val intent = Intent(context, StudyReminderReceiver::class.java).apply { putExtra("is_test", true) }
             context.sendBroadcast(intent)
         }
     }

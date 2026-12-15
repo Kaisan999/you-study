@@ -8,10 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -43,7 +42,7 @@ import com.ka17aan.youstudy.service.FocusTimerService
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 
 @Composable
-fun FocusTimerScreen(onOpenSetup: () -> Unit) {
+fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
     val context = LocalContext.current
     val colors = LocalStudyColors.current
     var showMindfulPauseDialog by remember { mutableStateOf(false) }
@@ -59,16 +58,16 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
 
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "timer_progress"
     )
 
     val infiniteTransition = rememberInfiniteTransition(label = "breathing")
     val breathScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (isRunning) 1.03f else 1.005f,
+        targetValue = if (isRunning) 1.02f else 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = FastOutSlowInEasing),
+            animation = tween(1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "breath_scale"
@@ -83,13 +82,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
             onDismissRequest = { showMindfulPauseDialog = false },
             containerColor = colors.card,
             title = { Text("Mindful Pause", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Ek gehri saans lein. Kya aap sach me apna focus session beech me rokna chahte hain?",
-                    color = colors.textSecondary,
-                    fontSize = 14.sp
-                )
-            },
+            text = { Text("Kya aap apna focus session beech me rokna chahte hain?", color = colors.textSecondary, fontSize = 14.sp) },
             confirmButton = {
                 TextButton(onClick = { showMindfulPauseDialog = false }) {
                     Text("Keep Studying", color = colors.success, fontWeight = FontWeight.Bold)
@@ -123,11 +116,11 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_you_study_logo),
                     contentDescription = "You Study Logo",
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(40.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("You Study", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    Text("You Study", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                     Text(
                         text = "${StudyRepository.selectedClass} • ${StudyRepository.selectedBoard}",
                         fontSize = 11.sp,
@@ -138,96 +131,77 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(onClick = onOpenBlocker, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Shield, contentDescription = "Blocker", tint = colors.primary, modifier = Modifier.size(18.dp))
+                }
+                // Minimal Small Custom Theme Icon Button
                 IconButton(
                     onClick = {
                         StudyRepository.isDarkTheme = !StudyRepository.isDarkTheme
                         StudyPrefs.saveStats(context)
                     },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.card)
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
-                        imageVector = if (StudyRepository.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = "Toggle Theme",
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.card,
-                    border = BorderStroke(1.dp, colors.border)
-                ) {
-                    Text(
-                        text = "${StudyRepository.streakDays}d • ${StudyRepository.focusXp} XP",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        fontSize = 11.sp,
-                        color = colors.accent,
-                        fontWeight = FontWeight.SemiBold
+                        painter = painterResource(id = R.drawable.ic_theme_minimal),
+                        contentDescription = "Theme",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.card)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            TimerMode.entries.forEach { item ->
-                val active = mode == item
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (active) colors.elevated else colors.bg.copy(alpha = 0f),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(enabled = !isRunning) {
-                            StudyRepository.timerMode = item
-                            if (item == TimerMode.DEEP_FLOW) StudyRepository.resetTimerDuration(50)
-                            if (item == TimerMode.POMODORO) StudyRepository.resetTimerDuration(25)
-                        }
-                ) {
-                    Text(
-                        text = item.label,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) colors.accent else colors.textSecondary,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        textAlign = TextAlign.Center
-                    )
+        Surface(shape = RoundedCornerShape(16.dp), color = colors.elevated, modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.padding(4.dp)) {
+                TimerMode.entries.forEach { item ->
+                    val active = mode == item
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) colors.card else colors.elevated,
+                        shadowElevation = if (active) 2.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(enabled = !isRunning) {
+                                StudyRepository.timerMode = item
+                                if (item == TimerMode.DEEP_FLOW) StudyRepository.resetTimerDuration(50)
+                                if (item == TimerMode.POMODORO) StudyRepository.resetTimerDuration(25)
+                            }
+                    ) {
+                        Text(
+                            text = item.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) colors.primary else colors.textSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(230.dp)
+                .size(220.dp)
                 .scale(breathScale)
         ) {
-            Canvas(modifier = Modifier.size(210.dp)) {
+            Canvas(modifier = Modifier.size(200.dp)) {
                 drawArc(
-                    color = colors.border,
+                    color = colors.elevated,
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
                     style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
                 )
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(colors.primary, colors.success, colors.accent, colors.primary)
-                    ),
+                    brush = Brush.sweepGradient(colors = listOf(colors.primary, colors.success, colors.accent, colors.primary)),
                     startAngle = -90f,
                     sweepAngle = 360f * animatedProgress,
                     useCenter = false,
@@ -244,12 +218,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = timeText,
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = colors.textPrimary
-                )
+                Text(text = timeText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
                 AnimatedVisibility(visible = StudyRepository.isStrictMode) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(13.dp))
@@ -260,7 +229,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (mode != TimerMode.STOPWATCH) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -269,32 +238,29 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) colors.primary else colors.card,
-                        border = BorderStroke(1.dp, if (selected) colors.accent else colors.border),
+                        shadowElevation = if (selected) 2.dp else 0.dp,
                         modifier = Modifier.clickable(enabled = !isRunning) {
                             StudyRepository.resetTimerDuration(minutes)
                         }
                     ) {
                         Text(
                             text = "${minutes}m",
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-                            color = if (selected) colors.bg else colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            color = if (selected) Color.White else colors.textSecondary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = {
-                    if (!isRunning) {
-                        FocusTimerService.start(context)
-                    } else if (!StudyRepository.isStrictMode) {
-                        showMindfulPauseDialog = true
-                    }
+                    if (!isRunning) FocusTimerService.start(context)
+                    else if (!StudyRepository.isStrictMode) showMindfulPauseDialog = true
                 },
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = if (isRunning) colors.danger else colors.primary),
@@ -305,7 +271,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                 Icon(
                     imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = colors.bg
+                    tint = Color.White
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -316,39 +282,37 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                     },
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = colors.bg
+                    color = Color.White
                 )
             }
 
             if (!isRunning) {
                 FilledTonalIconButton(
                     onClick = { StudyRepository.resetTimerDuration(StudyRepository.selectedMinutes) },
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.card)
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.card),
+                    modifier = Modifier.size(50.dp)
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Reset", tint = colors.textPrimary)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = colors.card),
-            border = BorderStroke(1.dp, colors.border),
-            shape = RoundedCornerShape(18.dp),
+        ElevatedCard(
+            colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Today's Real Study", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                    Text("Today's Study Goal", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
                     Text(
-                        "${StudyRepository.todayMinutesStudied} / ${StudyRepository.dailyGoalMinutes} min",
+                        "${StudyRepository.todayMinutesStudied} / ${StudyRepository.dailyGoalMinutes} min • ${StudyRepository.focusXp} XP",
                         color = colors.success,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -362,7 +326,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                     trackColor = colors.elevated
                 )
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = colors.border)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = colors.subtleDivider)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -384,7 +348,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                     )
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.subtleDivider)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -398,11 +362,11 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit) {
                             tint = colors.accent
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sound: ${StudyRepository.selectedSound}", color = colors.textPrimary, fontSize = 13.sp)
+                        Text("Studio Audio: ${StudyRepository.selectedSound}", color = colors.textPrimary, fontSize = 13.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = {
-                            val sounds = listOf("Silent", "Soft Rain", "Warm Fireplace", "40Hz Binaural", "Brown Noise")
+                            val sounds = listOf("Silent", "Soft Rain", "Warm Fireplace", "40Hz Focus Pad", "Brown Noise")
                             val next = (sounds.indexOf(StudyRepository.selectedSound) + 1) % sounds.size
                             val picked = sounds[next]
                             StudyRepository.selectedSound = picked

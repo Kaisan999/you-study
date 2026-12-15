@@ -4,15 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 
 object StudyPrefs {
-    private const val PREFS_NAME = "you_study_prefs"
+    private const val PREFS_NAME = "you_study_prefs_v6"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadIntoRepository(context: Context) {
         val p = prefs(context)
-        StudyRepository.isDarkTheme = p.getBoolean("dark_theme", true)
-        StudyRepository.selectedClass = p.getString("selected_class", "Class 10") ?: "Class 10"
+        StudyRepository.isDarkTheme = p.getBoolean("dark_theme", false)
+        StudyRepository.selectedClass = p.getString("selected_class", "Class 12") ?: "Class 12"
         StudyRepository.selectedBoard = p.getString("selected_board", "CBSE") ?: "CBSE"
         StudyRepository.streakDays = p.getInt("streak_days", 0)
         StudyRepository.focusXp = p.getInt("focus_xp", 0)
@@ -35,9 +35,71 @@ object StudyPrefs {
         completedCsv.split(",").filter { it.isNotBlank() }.forEach {
             StudyRepository.completedChapterIds.add(it)
         }
+
+        val watchedCsv = p.getString("watched_video_ids", "") ?: ""
+        StudyRepository.watchedVideoIds.clear()
+        watchedCsv.split(",").filter { it.isNotBlank() }.forEach {
+            StudyRepository.watchedVideoIds.add(it)
+        }
+
+        val rawVideos = p.getString("playlist_videos_raw", "") ?: ""
+        StudyRepository.playlistVideos.clear()
+        rawVideos.split(";;").filter { it.isNotBlank() }.forEach { row ->
+            val parts = row.split("||")
+            if (parts.size >= 4) {
+                StudyRepository.playlistVideos.add(
+                    PlaylistVideo(parts[0], parts[1], parts[2], parts[3])
+                )
+            }
+        }
+
+        val rawNotes = p.getString("video_notes_raw", "") ?: ""
+        StudyRepository.videoNotes.clear()
+        rawNotes.split(";;").filter { it.isNotBlank() }.forEach { row ->
+            val parts = row.split("||")
+            if (parts.size >= 5) {
+                StudyRepository.videoNotes.add(
+                    VideoNoteTag(parts[0], parts[1], parts[2], parts[3], parts[4])
+                )
+            }
+        }
+
+        val rawShots = p.getString("video_screenshots_raw", "") ?: ""
+        StudyRepository.videoScreenshots.clear()
+        rawShots.split(";;").filter { it.isNotBlank() }.forEach { row ->
+            val parts = row.split("||")
+            if (parts.size >= 4) {
+                StudyRepository.videoScreenshots.add(
+                    VideoScreenshot(parts[0], parts[1], parts[2], parts[3])
+                )
+            }
+        }
+
+        val rawTests = p.getString("test_scores_raw", "") ?: ""
+        StudyRepository.testResults.clear()
+        rawTests.split(";;").filter { it.isNotBlank() }.forEach { row ->
+            val parts = row.split("||")
+            if (parts.size >= 4) {
+                StudyRepository.testResults.add(
+                    TestResultRecord(parts[0], parts[1], parts[2].toIntOrNull() ?: 0, parts[3].toIntOrNull() ?: 100)
+                )
+            }
+        }
     }
 
     fun saveStats(context: Context) {
+        val rawVideos = StudyRepository.playlistVideos.joinToString(";;") {
+            "${it.videoId}||${clean(it.title)}||${it.publishedAt}||${clean(it.playlistTitle)}"
+        }
+        val rawNotes = StudyRepository.videoNotes.joinToString(";;") {
+            "${it.videoId}||${clean(it.videoTitle)}||${clean(it.timestamp)}||${clean(it.tag)}||${clean(it.noteText)}"
+        }
+        val rawShots = StudyRepository.videoScreenshots.joinToString(";;") {
+            "${it.localPath}||${clean(it.videoTitle)}||${clean(it.chapter)}||${clean(it.detectedInfo)}"
+        }
+        val rawTests = StudyRepository.testResults.joinToString(";;") {
+            "${clean(it.chapter)}||${clean(it.subject)}||${it.scoredMarks}||${it.totalMarks}"
+        }
         prefs(context).edit().apply {
             putBoolean("dark_theme", StudyRepository.isDarkTheme)
             putString("selected_class", StudyRepository.selectedClass)
@@ -52,6 +114,11 @@ object StudyPrefs {
             putBoolean("reminders_enabled", StudyRepository.remindersEnabled)
             putBoolean("onboarding_done", StudyRepository.hasCompletedOnboarding)
             putString("completed_chapters", StudyRepository.completedChapterIds.joinToString(","))
+            putString("watched_video_ids", StudyRepository.watchedVideoIds.joinToString(","))
+            putString("playlist_videos_raw", rawVideos)
+            putString("video_notes_raw", rawNotes)
+            putString("video_screenshots_raw", rawShots)
+            putString("test_scores_raw", rawTests)
             StudyRepository.weeklyMinutes.forEach { (day, mins) ->
                 putInt("week_$day", mins)
             }
@@ -59,11 +126,11 @@ object StudyPrefs {
         }
     }
 
+    private fun clean(s: String): String = s.replace("||", " ").replace(";;", " ")
+
     fun isTargetPending(context: Context): Boolean {
         val p = prefs(context)
-        val studied = p.getInt("today_minutes", 0)
-        val goal = p.getInt("daily_goal", 120)
-        return studied < goal
+        return p.getInt("today_minutes", 0) < p.getInt("daily_goal", 120)
     }
 
     fun getTodayStudied(context: Context): Int = prefs(context).getInt("today_minutes", 0)

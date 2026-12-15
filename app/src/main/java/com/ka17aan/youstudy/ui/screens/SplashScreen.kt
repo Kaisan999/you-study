@@ -12,8 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -25,37 +25,51 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val colors = LocalStudyColors.current
-    val scale = remember { Animatable(0.78f) }
-    val alpha = remember { Animatable(0f) }
+    val bookScale = remember { Animatable(0.76f) }
+    val bookTilt = remember { Animatable(-10f) }
 
     LaunchedEffect(Unit) {
-        alpha.animateTo(1f, animationSpec = tween(700, easing = FastOutSlowInEasing))
-        scale.animateTo(1f, animationSpec = tween(700, easing = FastOutSlowInEasing))
-        delay(850L)
+        bookScale.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+        bookTilt.animateTo(0f, animationSpec = tween(320, easing = FastOutSlowInEasing))
+        delay(350L)
         onFinished()
     }
 
     Box(
-        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
+            .padding(24.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .scale(scale.value)
-                .alpha(alpha.value)
+            modifier = Modifier.align(Alignment.Center)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_you_study_logo),
-                contentDescription = "You Study Logo",
-                modifier = Modifier.size(120.dp)
+                contentDescription = "You Study Book Logo",
+                modifier = Modifier
+                    .size(112.dp)
+                    .scale(bookScale.value)
+                    .graphicsLayer { rotationX = bookTilt.value }
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text("You Study", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("by Ka17aan Apps", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "You Study",
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary
+            )
         }
+
+        Text(
+            text = "Developed by Ka17aan Apps",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.textSecondary,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 20.dp)
+        )
     }
 }

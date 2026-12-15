@@ -16,9 +16,7 @@ class FocusAccessibilityService : AccessibilityService() {
         if (!StudyRepository.isSessionActive) return
         val pkg = event?.packageName?.toString() ?: return
 
-        if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") {
-            return
-        }
+        if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
 
         var shouldBlock = StudyRepository.blockedApps.any { it.packageName == pkg && it.isBlocked }
 
@@ -39,9 +37,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
         if (!shouldBlock && StudyRepository.blockReelsAndShorts) {
             val root = rootInActiveWindow
-            if (root != null && containsShortsOrReels(root)) {
-                shouldBlock = true
-            }
+            if (root != null && containsShortsOrReels(root)) shouldBlock = true
         }
 
         if (shouldBlock) {

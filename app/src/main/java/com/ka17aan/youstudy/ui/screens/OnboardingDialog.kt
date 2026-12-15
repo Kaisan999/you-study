@@ -11,7 +11,6 @@ import android.os.Process
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,29 +47,24 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        notifGranted = granted
-    }
+    ) { granted -> notifGranted = granted }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
-        title = {
-            Text("Setup You Study", color = colors.textPrimary, fontWeight = FontWeight.Bold)
-        },
+        title = { Text("Setup You Study", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("1. Apna Board Chunein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
+                Text("1. Board Chunein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudyRepository.availableBoards.forEach { board ->
                         val selected = StudyRepository.selectedBoard == board
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = if (selected) colors.primary else colors.elevated,
-                            border = BorderStroke(1.dp, if (selected) colors.accent else colors.border),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable {
@@ -80,22 +75,21 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                             Text(
                                 text = board,
                                 fontSize = 12.sp,
-                                color = if (selected) colors.bg else colors.textPrimary,
+                                color = if (selected) Color.White else colors.textPrimary,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
                             )
                         }
                     }
                 }
 
-                Text("2. Apni Class Chunein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
+                Text("2. Class Chunein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudyRepository.availableClasses.forEach { cls ->
                         val selected = StudyRepository.selectedClass == cls
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = if (selected) colors.primary else colors.elevated,
-                            border = BorderStroke(1.dp, if (selected) colors.accent else colors.border),
                             modifier = Modifier.clickable {
                                 StudyRepository.selectedClass = cls
                                 StudyPrefs.saveStats(context)
@@ -104,45 +98,31 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                             Text(
                                 text = cls,
                                 fontSize = 12.sp,
-                                color = if (selected) colors.bg else colors.textPrimary,
+                                color = if (selected) Color.White else colors.textPrimary,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("3. Zaroori Permissions Allow Karein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
+                Text("3. Permissions Allow Karein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
 
-                PermissionActionRow(
-                    title = "Notifications (Timer & 4x Reminders)",
-                    isGranted = notifGranted,
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                PermissionActionRow("Notifications (Timer & Reminders)", notifGranted) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                )
-                PermissionActionRow(
-                    title = "Accessibility (Reels/App Blocker)",
-                    isGranted = isAccessibilityEnabled(context),
-                    onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                )
-                PermissionActionRow(
-                    title = "Usage Access (Screen Time)",
-                    isGranted = hasUsageStatsPermission(context),
-                    onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                )
-                PermissionActionRow(
-                    title = "Display Over Other Apps",
-                    isGranted = Settings.canDrawOverlays(context),
-                    onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                        )
-                    }
-                )
+                }
+                PermissionActionRow("Accessibility (Reels/Shorts Blocker)", isAccessibilityEnabled(context)) {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                PermissionActionRow("Usage Access (Screen Time)", hasUsageStatsPermission(context)) {
+                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                }
+                PermissionActionRow("Display Over Other Apps", Settings.canDrawOverlays(context)) {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                }
             }
         },
         confirmButton = {
@@ -150,14 +130,12 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                 onClick = {
                     StudyRepository.hasCompletedOnboarding = true
                     StudyPrefs.saveStats(context)
-                    if (StudyRepository.remindersEnabled) {
-                        StudyReminderReceiver.scheduleDailyReminders(context)
-                    }
+                    if (StudyRepository.remindersEnabled) StudyReminderReceiver.scheduleDailyReminders(context)
                     onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
             ) {
-                Text("Save & Continue", color = colors.bg, fontWeight = FontWeight.Bold)
+                Text("Save & Start", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -169,7 +147,6 @@ private fun PermissionActionRow(title: String, isGranted: Boolean, onClick: () -
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = colors.elevated,
-        border = BorderStroke(1.dp, if (isGranted) colors.success else colors.border),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }

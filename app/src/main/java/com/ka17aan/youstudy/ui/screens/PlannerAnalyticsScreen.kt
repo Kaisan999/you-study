@@ -1,18 +1,14 @@
 package com.ka17aan.youstudy.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,8 +17,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,8 +32,8 @@ import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 fun PlannerAnalyticsScreen() {
     val context = LocalContext.current
     val colors = LocalStudyColors.current
-    var activeSubTab by remember { mutableIntStateOf(0) } // 0 = Syllabus, 1 = Daily Target, 2 = Analytics
-    var selectedSubject by remember { mutableStateOf("All") }
+    var activeSubTab by remember { mutableIntStateOf(0) }
+    val expandedSubjects = remember { mutableStateMapOf<String, Boolean>() }
 
     var newTaskTitle by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -46,10 +44,7 @@ fun PlannerAnalyticsScreen() {
                 (it.board == "BOTH" || it.board == StudyRepository.selectedBoard)
         }
     }
-    val subjects = remember(classChapters) { listOf("All") + classChapters.map { it.subject }.distinct() }
-    val filteredChapters = remember(classChapters, selectedSubject) {
-        if (selectedSubject == "All") classChapters else classChapters.filter { it.subject == selectedSubject }
-    }
+    val groupedChapters = remember(classChapters) { classChapters.groupBy { it.subject } }
 
     if (showAddDialog) {
         AlertDialog(
@@ -68,20 +63,14 @@ fun PlannerAnalyticsScreen() {
                 TextButton(onClick = {
                     if (newTaskTitle.isNotBlank()) {
                         val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
-                        StudyRepository.studyTasks.add(
-                            StudyTask(nextId, newTaskTitle.trim(), StudyRepository.selectedClass, 45)
-                        )
+                        StudyRepository.studyTasks.add(StudyTask(nextId, newTaskTitle.trim(), StudyRepository.selectedClass, 45))
                         newTaskTitle = ""
                         showAddDialog = false
                     }
-                }) {
-                    Text("Add", color = colors.accent, fontWeight = FontWeight.Bold)
-                }
+                }) { Text("Add", color = colors.accent, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text("Cancel", color = colors.textSecondary)
-                }
+                TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = colors.textSecondary) }
             }
         )
     }
@@ -93,33 +82,31 @@ fun PlannerAnalyticsScreen() {
             .padding(20.dp)
     ) {
         Text("Syllabus & Planner", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-        Text("${StudyRepository.selectedClass} • ${StudyRepository.selectedBoard} Latest Pattern", fontSize = 12.sp, color = colors.accent)
+        Text("${StudyRepository.selectedClass} • ${StudyRepository.selectedBoard} Curriculum", fontSize = 12.sp, color = colors.accent)
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Class & Board Quick Switcher
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             StudyRepository.availableClasses.forEach { cls ->
                 val active = StudyRepository.selectedClass == cls
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (active) colors.primary else colors.card,
-                    border = BorderStroke(1.dp, if (active) colors.accent else colors.border),
+                    shadowElevation = if (active) 2.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
                         .clickable {
                             StudyRepository.selectedClass = cls
-                            selectedSubject = "All"
                             StudyPrefs.saveStats(context)
                         }
                 ) {
                     Text(
                         text = cls,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (active) colors.bg else colors.textPrimary,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        color = if (active) Color.White else colors.textPrimary,
+                        modifier = Modifier.padding(vertical = 9.dp),
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -131,14 +118,12 @@ fun PlannerAnalyticsScreen() {
             StudyRepository.availableBoards.forEach { brd ->
                 val active = StudyRepository.selectedBoard == brd
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (active) colors.elevated else colors.card,
-                    border = BorderStroke(1.dp, if (active) colors.accent else colors.border),
                     modifier = Modifier
                         .weight(1f)
                         .clickable {
                             StudyRepository.selectedBoard = brd
-                            selectedSubject = "All"
                             StudyPrefs.saveStats(context)
                         }
                 ) {
@@ -147,8 +132,8 @@ fun PlannerAnalyticsScreen() {
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (active) colors.accent else colors.textSecondary,
-                        modifier = Modifier.padding(vertical = 7.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -156,18 +141,27 @@ fun PlannerAnalyticsScreen() {
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3 Sub-tabs
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("Syllabus", "Daily Target", "Analytics").forEachIndexed { idx, title ->
-                val active = activeSubTab == idx
-                Button(
-                    onClick = { activeSubTab = idx },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (active) colors.primary else colors.card),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(title, color = if (active) colors.bg else colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.padding(4.dp)) {
+                listOf("Syllabus", "Daily Target", "Analytics").forEachIndexed { idx, title ->
+                    val active = activeSubTab == idx
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) colors.card else colors.elevated,
+                        shadowElevation = if (active) 2.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { activeSubTab = idx }
+                    ) {
+                        Text(
+                            text = title,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) colors.primary else colors.textSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -179,15 +173,15 @@ fun PlannerAnalyticsScreen() {
                 val doneCount = classChapters.count { StudyRepository.completedChapterIds.contains(it.id) }
                 val pct = if (classChapters.isNotEmpty()) (doneCount * 100) / classChapters.size else 0
 
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colors.card),
-                    border = BorderStroke(1.dp, colors.border),
-                    shape = RoundedCornerShape(16.dp),
+                ElevatedCard(
+                    colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Syllabus Progress", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 13.sp)
+                            Text("Overall Syllabus", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
                             Text("$doneCount / ${classChapters.size} Chapters ($pct%)", color = colors.success, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -203,60 +197,83 @@ fun PlannerAnalyticsScreen() {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    subjects.forEach { subj ->
-                        val active = selectedSubject == subj
-                        FilterChip(
-                            selected = active,
-                            onClick = { selectedSubject = subj },
-                            label = { Text(subj, fontSize = 12.sp) }
-                        )
-                    }
-                }
+                groupedChapters.forEach { (subject, chList) ->
+                    val subjDone = chList.count { StudyRepository.completedChapterIds.contains(it.id) }
+                    val isExpanded = expandedSubjects[subject] ?: true
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                filteredChapters.forEach { ch ->
-                    val isDone = StudyRepository.completedChapterIds.contains(ch.id)
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = colors.card),
-                        border = BorderStroke(1.dp, if (isDone) colors.success else colors.border),
-                        shape = RoundedCornerShape(14.dp),
+                    ElevatedCard(
+                        colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = {
-                                if (isDone) {
-                                    StudyRepository.completedChapterIds.remove(ch.id)
-                                } else {
-                                    StudyRepository.completedChapterIds.add(ch.id)
-                                    StudyRepository.focusXp += 30
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { expandedSubjects[subject] = !isExpanded },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(subject, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = colors.primary)
+                                    Text("$subjDone of ${chList.size} chapters completed", fontSize = 11.sp, color = colors.textSecondary)
                                 }
-                                StudyPrefs.saveStats(context)
-                            }) {
                                 Icon(
-                                    imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = "Complete Chapter",
-                                    tint = if (isDone) colors.success else colors.textSecondary
+                                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = "Expand",
+                                    tint = colors.textSecondary
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(ch.chapterName, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
-                                Text("${ch.subject} • ${ch.weightageNote}", fontSize = 11.sp, color = colors.textSecondary)
-                            }
-                            TextButton(onClick = {
-                                val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
-                                StudyRepository.studyTasks.add(StudyTask(nextId, ch.chapterName, ch.subject, 45))
-                                activeSubTab = 1
-                            }) {
-                                Text("+Target", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+
+                            AnimatedVisibility(visible = isExpanded) {
+                                Column(modifier = Modifier.padding(top = 10.dp)) {
+                                    chList.forEach { ch ->
+                                        val isDone = StudyRepository.completedChapterIds.contains(ch.id)
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isDone) colors.success.copy(alpha = 0.08f) else colors.bg,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                IconButton(onClick = {
+                                                    if (isDone) StudyRepository.completedChapterIds.remove(ch.id)
+                                                    else {
+                                                        StudyRepository.completedChapterIds.add(ch.id)
+                                                        StudyRepository.focusXp += 30
+                                                    }
+                                                    StudyPrefs.saveStats(context)
+                                                }) {
+                                                    Icon(
+                                                        imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                        contentDescription = null,
+                                                        tint = if (isDone) colors.success else colors.textSecondary
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(ch.chapterName, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 13.sp)
+                                                    Text(ch.weightageNote, fontSize = 11.sp, color = colors.textSecondary)
+                                                }
+                                                TextButton(onClick = {
+                                                    val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
+                                                    StudyRepository.studyTasks.add(StudyTask(nextId, ch.chapterName, ch.subject, 45))
+                                                    activeSubTab = 1
+                                                }) {
+                                                    Text("+Target", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -264,15 +281,14 @@ fun PlannerAnalyticsScreen() {
             }
 
             1 -> {
-                // Daily Goal + 4x Daily Reminders Card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colors.card),
-                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.5f)),
+                ElevatedCard(
+                    colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Daily Study Target (Minutes)", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        Text("Daily Study Target", fontWeight = FontWeight.Bold, color = colors.textPrimary)
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(60, 120, 180, 240).forEach { goal ->
@@ -291,15 +307,15 @@ fun PlannerAnalyticsScreen() {
                                         text = "${goal / 60}h",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (active) colors.bg else colors.textPrimary,
+                                        color = if (active) Color.White else colors.textPrimary,
                                         modifier = Modifier.padding(vertical = 8.dp),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = colors.border)
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = colors.subtleDivider)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -308,7 +324,7 @@ fun PlannerAnalyticsScreen() {
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("4x Daily Smart Reminders", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
-                                Text("9:00 AM, 1:30 PM, 5:30 PM, 9:00 PM (jab tak target poora na ho)", fontSize = 11.sp, color = colors.textSecondary)
+                                Text("9:00 AM, 1:30 PM, 5:30 PM, 9:00 PM (target pending hone par)", fontSize = 11.sp, color = colors.textSecondary)
                             }
                             Switch(
                                 checked = StudyRepository.remindersEnabled,
@@ -322,7 +338,7 @@ fun PlannerAnalyticsScreen() {
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { StudyReminderReceiver.sendTestReminder(context) },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -342,11 +358,7 @@ fun PlannerAnalyticsScreen() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Today's Checklist", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 16.sp)
-                    FilledTonalButton(
-                        onClick = { showAddDialog = true },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.elevated)
-                    ) {
+                    FilledTonalButton(onClick = { showAddDialog = true }, shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Rounded.Add, contentDescription = "Add", tint = colors.accent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Add", color = colors.textPrimary, fontSize = 12.sp)
@@ -356,24 +368,13 @@ fun PlannerAnalyticsScreen() {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (StudyRepository.studyTasks.isEmpty()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = colors.card),
-                        border = BorderStroke(1.dp, colors.border),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Syllabus tab se '+Target' dabayein ya '+ Add' se aaj ka task banayein.",
-                            color = colors.textSecondary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(16.dp)
-                        )
+                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text("Syllabus tab se '+Target' dabayein ya '+ Add' se aaj ka task banayein.", color = colors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                     }
                 } else {
                     StudyRepository.studyTasks.forEachIndexed { index, task ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = colors.card),
-                            border = BorderStroke(1.dp, colors.border),
+                        ElevatedCard(
+                            colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -410,23 +411,13 @@ fun PlannerAnalyticsScreen() {
 
             else -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = colors.card),
-                        border = BorderStroke(1.dp, colors.border),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f)) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text("Minutes Today", fontSize = 11.sp, color = colors.textSecondary)
                             Text("${StudyRepository.todayMinutesStudied}m", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = colors.success)
                         }
                     }
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = colors.card),
-                        border = BorderStroke(1.dp, colors.border),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f)) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text("Distractions Blocked", fontSize = 11.sp, color = colors.textSecondary)
                             Text("${StudyRepository.pickupsBlocked}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = colors.accent)
@@ -436,21 +427,12 @@ fun PlannerAnalyticsScreen() {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colors.card),
-                    border = BorderStroke(1.dp, colors.border),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Weekly Focus Minutes (Real Data)", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
+                        Text("Weekly Focus Minutes", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
                         Spacer(modifier = Modifier.height(14.dp))
                         val maxMins = StudyRepository.weeklyMinutes.maxOf { it.second }.coerceAtLeast(30)
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(100.dp)
-                        ) {
+                        Canvas(modifier = Modifier.fillMaxWidth().height(100.dp)) {
                             val barCount = StudyRepository.weeklyMinutes.size
                             val space = size.width / barCount
                             val barWidth = space * 0.48f
@@ -459,7 +441,7 @@ fun PlannerAnalyticsScreen() {
                                 val barH = (size.height * ratio).coerceAtLeast(6f)
                                 val x = idx * space + (space - barWidth) / 2f
                                 drawRoundRect(
-                                    color = if (mins > 0) colors.success else colors.border,
+                                    color = if (mins > 0) colors.success else colors.elevated,
                                     topLeft = Offset(x, size.height - barH),
                                     size = Size(barWidth, barH),
                                     cornerRadius = CornerRadius(10f, 10f)

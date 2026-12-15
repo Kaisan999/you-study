@@ -4,21 +4,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.service.StudyReminderReceiver
@@ -26,12 +23,12 @@ import com.ka17aan.youstudy.ui.screens.*
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 import com.ka17aan.youstudy.ui.theme.YouStudyTheme
 
-enum class NavTab(val label: String, val icon: ImageVector) {
-    FOCUS("Focus", Icons.Rounded.Timer),
-    PLANNER("Syllabus", Icons.Rounded.BarChart),
-    BLOCKER("Blocker", Icons.Rounded.Shield),
-    RECALL("Recall", Icons.Rounded.Psychology),
-    ABOUT("About", Icons.Rounded.Info)
+enum class NavTab(val label: String, val iconRes: Int) {
+    FOCUS("Focus", R.drawable.ic_nav_focus),
+    PLANNER("Syllabus", R.drawable.ic_nav_syllabus),
+    WATCH("Watch", R.drawable.ic_nav_watch),
+    RECALL("Recall", R.drawable.ic_nav_recall),
+    ABOUT("About", R.drawable.ic_nav_about)
 }
 
 class MainActivity : ComponentActivity() {
@@ -47,6 +44,7 @@ class MainActivity : ComponentActivity() {
                 val colors = LocalStudyColors.current
                 var showSplash by remember { mutableStateOf(true) }
                 var showSetupDialog by remember { mutableStateOf(!StudyRepository.hasCompletedOnboarding) }
+                var showBlockerPage by remember { mutableStateOf(false) }
                 var currentTab by remember { mutableStateOf(NavTab.FOCUS) }
 
                 if (showSplash) {
@@ -62,13 +60,22 @@ class MainActivity : ComponentActivity() {
                             NavigationBar(containerColor = colors.card) {
                                 NavTab.entries.forEach { tab ->
                                     NavigationBarItem(
-                                        selected = currentTab == tab,
-                                        onClick = { currentTab = tab },
-                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        selected = currentTab == tab && !showBlockerPage,
+                                        onClick = {
+                                            showBlockerPage = false
+                                            currentTab = tab
+                                        },
+                                        icon = {
+                                            Icon(
+                                                painter = painterResource(id = tab.iconRes),
+                                                contentDescription = tab.label,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        },
                                         label = { Text(tab.label) },
                                         colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = colors.accent,
-                                            selectedTextColor = colors.accent,
+                                            selectedIconColor = colors.primary,
+                                            selectedTextColor = colors.primary,
                                             unselectedIconColor = colors.textSecondary,
                                             unselectedTextColor = colors.textSecondary,
                                             indicatorColor = colors.elevated
@@ -79,17 +86,27 @@ class MainActivity : ComponentActivity() {
                         }
                     ) { innerPadding ->
                         Box(modifier = Modifier.padding(innerPadding)) {
-                            AnimatedContent(
-                                targetState = currentTab,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                label = "screen_transition"
-                            ) { tab ->
-                                when (tab) {
-                                    NavTab.FOCUS -> FocusTimerScreen(onOpenSetup = { showSetupDialog = true })
-                                    NavTab.PLANNER -> PlannerAnalyticsScreen()
-                                    NavTab.BLOCKER -> BlockerScreen(onOpenSetup = { showSetupDialog = true })
-                                    NavTab.RECALL -> QuizUnlockScreen()
-                                    NavTab.ABOUT -> AboutScreen()
+                            if (showBlockerPage) {
+                                BlockerScreen(
+                                    onOpenSetup = { showSetupDialog = true },
+                                    onBack = { showBlockerPage = false }
+                                )
+                            } else {
+                                AnimatedContent(
+                                    targetState = currentTab,
+                                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) },
+                                    label = "screen_transition"
+                                ) { tab ->
+                                    when (tab) {
+                                        NavTab.FOCUS -> FocusTimerScreen(
+                                            onOpenSetup = { showSetupDialog = true },
+                                            onOpenBlocker = { showBlockerPage = true }
+                                        )
+                                        NavTab.PLANNER -> PlannerAnalyticsScreen()
+                                        NavTab.WATCH -> YouTubePlaylistScreen()
+                                        NavTab.RECALL -> QuizUnlockScreen()
+                                        NavTab.ABOUT -> AboutScreen()
+                                    }
                                 }
                             }
                         }

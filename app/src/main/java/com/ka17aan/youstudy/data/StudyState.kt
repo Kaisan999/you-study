@@ -42,17 +42,45 @@ data class StudyQuestion(
     val targetClass: String
 )
 
+data class PlaylistVideo(
+    val videoId: String,
+    val title: String,
+    val publishedAt: String,
+    val playlistTitle: String
+)
+
+data class VideoNoteTag(
+    val videoId: String,
+    val videoTitle: String,
+    val timestamp: String,
+    val tag: String,
+    val noteText: String
+)
+
+data class VideoScreenshot(
+    val localPath: String,
+    val videoTitle: String,
+    val chapter: String,
+    val detectedInfo: String
+)
+
+data class TestResultRecord(
+    val chapter: String,
+    val subject: String,
+    val scoredMarks: Int,
+    val totalMarks: Int
+)
+
 object StudyRepository {
-    var isDarkTheme by mutableStateOf(true)
+    var isDarkTheme by mutableStateOf(false)
     var hasCompletedOnboarding by mutableStateOf(false)
 
-    var selectedClass by mutableStateOf("Class 10")
-    val availableClasses = listOf("Class 10", "Class 11", "Class 12")
+    var selectedClass by mutableStateOf("Class 12")
+    val availableClasses = listOf("Class 9", "Class 10", "Class 11", "Class 12")
 
     var selectedBoard by mutableStateOf("CBSE")
     val availableBoards = listOf("CBSE", "Bihar Board")
 
-    // Persistent Timer State
     var isSessionActive by mutableStateOf(false)
     var isStrictMode by mutableStateOf(false)
     var blockReelsAndShorts by mutableStateOf(true)
@@ -64,7 +92,6 @@ object StudyRepository {
     var elapsedSeconds by mutableIntStateOf(0)
     var sessionEndTimeMillis by mutableLongStateOf(0L)
 
-    // Real Stats Only
     var streakDays by mutableIntStateOf(0)
     var focusXp by mutableIntStateOf(0)
     var todayMinutesStudied by mutableIntStateOf(0)
@@ -74,7 +101,14 @@ object StudyRepository {
     var selectedSound by mutableStateOf("Silent")
     var isAudioPlaying by mutableStateOf(false)
 
+    var lastWatchedVideoTitle by mutableStateOf("")
+
     val completedChapterIds = mutableStateListOf<String>()
+    val playlistVideos = mutableStateListOf<PlaylistVideo>()
+    val watchedVideoIds = mutableStateListOf<String>()
+    val videoNotes = mutableStateListOf<VideoNoteTag>()
+    val videoScreenshots = mutableStateListOf<VideoScreenshot>()
+    val testResults = mutableStateListOf<TestResultRecord>()
 
     val weeklyMinutes = mutableStateListOf(
         "Mon" to 0, "Tue" to 0, "Wed" to 0, "Thu" to 0, "Fri" to 0, "Sat" to 0, "Sun" to 0
@@ -90,19 +124,12 @@ object StudyRepository {
         BlockedAppItem("Facebook", "com.facebook.katana", false)
     )
 
-    val whitelistedChannels = mutableStateListOf(
-        "Physics Wallah",
-        "Khan Academy",
-        "Bihar Board Study"
-    )
-
     val flashcards = mutableStateListOf(
+        FlashcardItem("Formula for Heron's Area?", "√[s(s-a)(s-b)(s-c)]", "Maths", "Class 9"),
         FlashcardItem("Light: Power of Lens SI unit?", "Dioptre (D) = 1 / f(in meters)", "Science", "Class 10"),
-        FlashcardItem("Sum of zeroes of ax² + bx + c?", "-b / a  |  Product = c / a", "Maths", "Class 10"),
-        FlashcardItem("Work-Energy Theorem statement?", "Work done by net force = Change in Kinetic Energy (ΔK)", "Physics", "Class 11"),
-        FlashcardItem("pH + pOH at 298K?", "14", "Chemistry", "Class 11"),
+        FlashcardItem("Work-Energy Theorem?", "Work done = Change in Kinetic Energy (ΔK)", "Physics", "Class 11"),
         FlashcardItem("SI unit of Electric Flux?", "N·m²/C or Volt-meter (V·m)", "Physics", "Class 12"),
-        FlashcardItem("Kohlrausch's Law use?", "Limiting molar conductivity of weak electrolytes nikalne me", "Chemistry", "Class 12")
+        FlashcardItem("First Order Half-Life formula?", "t₁/₂ = 0.693 / k", "Chemistry", "Class 12")
     )
 
     fun resetTimerDuration(minutes: Int) {

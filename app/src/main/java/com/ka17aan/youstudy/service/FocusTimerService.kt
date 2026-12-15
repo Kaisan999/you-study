@@ -7,9 +7,11 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.ka17aan.youstudy.MainActivity
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.audio.AmbientAudioEngine
@@ -21,7 +23,7 @@ import java.util.Calendar
 
 class FocusTimerService : Service() {
 
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var timerJob: Job? = null
 
     companion object {
@@ -31,17 +33,25 @@ class FocusTimerService : Service() {
         const val ACTION_STOP = "ACTION_STOP"
 
         fun start(context: Context) {
-            val intent = Intent(context, FocusTimerService::class.java).apply { action = ACTION_START }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                val intent = Intent(context, FocusTimerService::class.java).apply { action = ACTION_START }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {
+                StudyRepository.isSessionActive = true
             }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, FocusTimerService::class.java).apply { action = ACTION_STOP }
-            context.startService(intent)
+            try {
+                val intent = Intent(context, FocusTimerService::class.java).apply { action = ACTION_STOP }
+                context.startService(intent)
+            } catch (_: Exception) {
+                StudyRepository.isSessionActive = false
+            }
         }
     }
 
@@ -59,7 +69,7 @@ class FocusTimerService : Service() {
                 StudyRepository.isSessionActive = false
                 AmbientAudioEngine.stop()
                 StudyRepository.isAudioPlaying = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
                 stopSelf()
             }
             ACTION_START -> {
@@ -68,7 +78,12 @@ class FocusTimerService : Service() {
                     StudyRepository.sessionEndTimeMillis =
                         System.currentTimeMillis() + (StudyRepository.remainingSeconds * 1000L)
                 }
-                startForeground(NOTIF_ID, buildNotification("Session Active"))
+                try {
+                    val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    } else 0
+                    ServiceCompat.startForeground(this, NOTIF_ID, buildNotification("Focus Session Active"), fgsType)
+                } catch (_: Exception) {}
                 startTicking()
             }
         }
@@ -82,9 +97,7 @@ class FocusTimerService : Service() {
                 delay(1000L)
                 if (StudyRepository.timerMode == TimerMode.STOPWATCH) {
                     StudyRepository.elapsedSeconds++
-                    if (StudyRepository.elapsedSeconds % 60 == 0) {
-                        addStudiedMinute()
-                    }
+                    if (StudyRepository.elapsedSeconds % 60 == 0) addStudiedMinute()
                     val m = StudyRepository.elapsedSeconds / 60
                     val s = StudyRepository.elapsedSeconds % 60
                     updateNotification(String.format("Stopwatch: %02d:%02d", m, s))
@@ -108,7 +121,7 @@ class FocusTimerService : Service() {
                         AmbientAudioEngine.stop()
                         StudyRepository.isAudioPlaying = false
                         updateNotification("Session Complete! +${completedMins * 2} XP earned")
-                        stopForeground(STOP_FOREGROUND_DETACH)
+                        try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
                         stopSelf()
                         break
                     }
@@ -127,12 +140,8 @@ class FocusTimerService : Service() {
 
     private fun updateTodayWeeklyChart(minsToAdd: Int) {
         val dayIndex = when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
-            Calendar.MONDAY -> 0
-            Calendar.TUESDAY -> 1
-            Calendar.WEDNESDAY -> 2
-            Calendar.THURSDAY -> 3
-            Calendar.FRIDAY -> 4
-            Calendar.SATURDAY -> 5
+            Calendar.MONDAY -> 0; Calendar.TUESDAY -> 1; Calendar.WEDNESDAY -> 2
+            Calendar.THURSDAY -> 3; Calendar.FRIDAY -> 4; Calendar.SATURDAY -> 5
             else -> 6
         }
         val current = StudyRepository.weeklyMinutes[dayIndex]
@@ -156,17 +165,15 @@ class FocusTimerService : Service() {
     }
 
     private fun updateNotification(content: String) {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIF_ID, buildNotification(content))
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIF_ID, buildNotification(content))
+        } catch (_: Exception) {}
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "You Study Focus Timer",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "You Study Focus Timer", NotificationManager.IMPORTANCE_LOW)
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
         }
