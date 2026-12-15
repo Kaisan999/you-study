@@ -69,6 +69,7 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
                     checked = StudyRepository.blockReelsAndShorts,
                     onCheckedChange = {
                         StudyRepository.blockReelsAndShorts = it
+                        StudyRepository.hideShorts = it
                         StudyPrefs.saveStats(context)
                     }
                 )

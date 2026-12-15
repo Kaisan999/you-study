@@ -246,6 +246,7 @@ fun PlannerAnalyticsScreen() {
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 IconButton(onClick = {
+                                                    StudyRepository.activeStudyChapter = ch.chapterName
                                                     if (isDone) StudyRepository.completedChapterIds.remove(ch.id)
                                                     else {
                                                         StudyRepository.completedChapterIds.add(ch.id)

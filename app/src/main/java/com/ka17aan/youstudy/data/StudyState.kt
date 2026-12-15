@@ -4,41 +4,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class TimerMode(val label: String) {
-    POMODORO("Pomodoro"),
-    DEEP_FLOW("Deep Flow"),
-    STOPWATCH("Stopwatch")
-}
+enum class TimerMode { POMODORO, DEEP_FLOW, STOPWATCH }
 
 data class BlockedAppItem(
     val name: String,
     val packageName: String,
-    val isBlocked: Boolean = true
+    val isBlocked: Boolean
 )
 
 data class StudyTask(
-    val id: Int,
     val title: String,
     val subject: String,
-    val targetMinutes: Int,
-    val isDone: Boolean = false
+    val isCompleted: Boolean = false
 )
 
 data class FlashcardItem(
-    val front: String,
-    val back: String,
-    val subject: String,
-    val targetClass: String
-)
-
-data class StudyQuestion(
     val question: String,
-    val options: List<String>,
-    val correctIndex: Int,
-    val chapter: String,
+    val answer: String,
+    val subject: String,
     val targetClass: String
 )
 
@@ -46,7 +33,30 @@ data class PlaylistVideo(
     val videoId: String,
     val title: String,
     val publishedAt: String,
-    val playlistTitle: String
+    val playlistTitle: String,
+    val playlistId: String = ""
+)
+
+data class YouTubeSearchResult(
+    val videoId: String,
+    val title: String,
+    val channel: String,
+    val duration: String,
+    val isShort: Boolean = false
+)
+
+data class WatchHistoryItem(
+    val videoId: String,
+    val title: String,
+    val sourceLabel: String,
+    val watchedAtMillis: Long,
+    val playlistId: String = ""
+)
+
+data class PlaylistTarget(
+    val playlistId: String,
+    val playlistTitle: String,
+    val targetDateIso: String
 )
 
 data class VideoNoteTag(
@@ -76,7 +86,7 @@ object StudyRepository {
     var hasCompletedOnboarding by mutableStateOf(false)
 
     var selectedClass by mutableStateOf("Class 12")
-    val availableClasses = listOf("Class 9", "Class 10", "Class 11", "Class 12")
+    val availableClasses = listOf("Class 10", "Class 12")
 
     var selectedBoard by mutableStateOf("CBSE")
     val availableBoards = listOf("CBSE", "Bihar Board")
@@ -84,6 +94,8 @@ object StudyRepository {
     var isSessionActive by mutableStateOf(false)
     var isStrictMode by mutableStateOf(false)
     var blockReelsAndShorts by mutableStateOf(true)
+    var hideShorts by mutableStateOf(true)
+    var showVideoPlaylist by mutableStateOf(true)
     var remindersEnabled by mutableStateOf(true)
     var timerMode by mutableStateOf(TimerMode.POMODORO)
     var selectedMinutes by mutableIntStateOf(25)
@@ -102,10 +114,18 @@ object StudyRepository {
     var isAudioPlaying by mutableStateOf(false)
 
     var lastWatchedVideoTitle by mutableStateOf("")
+    var lastYouTubeAppVideoTitle by mutableStateOf("")
+    var activeStudyChapter by mutableStateOf("General Study Notes")
+    var autoArrangeScreenshots by mutableStateOf(true)
+    var sharedVideoRequest by mutableStateOf<PlaylistVideo?>(null)
+    var openWatchTabTrigger by mutableIntStateOf(0)
 
     val completedChapterIds = mutableStateListOf<String>()
     val playlistVideos = mutableStateListOf<PlaylistVideo>()
     val watchedVideoIds = mutableStateListOf<String>()
+    val watchHistory = mutableStateListOf<WatchHistoryItem>()
+    val playlistTargets = mutableStateListOf<PlaylistTarget>()
+    val videoProgressMap = mutableStateMapOf<String, Int>()
     val videoNotes = mutableStateListOf<VideoNoteTag>()
     val videoScreenshots = mutableStateListOf<VideoScreenshot>()
     val testResults = mutableStateListOf<TestResultRecord>()
@@ -125,11 +145,11 @@ object StudyRepository {
     )
 
     val flashcards = mutableStateListOf(
-        FlashcardItem("Formula for Heron's Area?", "√[s(s-a)(s-b)(s-c)]", "Maths", "Class 9"),
         FlashcardItem("Light: Power of Lens SI unit?", "Dioptre (D) = 1 / f(in meters)", "Science", "Class 10"),
-        FlashcardItem("Work-Energy Theorem?", "Work done = Change in Kinetic Energy (ΔK)", "Physics", "Class 11"),
+        FlashcardItem("Quadratic Formula for ax²+bx+c=0?", "x = [-b ± √(b² - 4ac)] / 2a", "Mathematics", "Class 10"),
         FlashcardItem("SI unit of Electric Flux?", "N·m²/C or Volt-meter (V·m)", "Physics", "Class 12"),
-        FlashcardItem("First Order Half-Life formula?", "t₁/₂ = 0.693 / k", "Chemistry", "Class 12")
+        FlashcardItem("First Order Half-Life formula?", "t₁/₂ = 0.693 / k", "Chemistry", "Class 12"),
+        FlashcardItem("∫ dx / (1 + x²) equals?", "tan⁻¹(x) + C", "Mathematics", "Class 12")
     )
 
     fun resetTimerDuration(minutes: Int) {

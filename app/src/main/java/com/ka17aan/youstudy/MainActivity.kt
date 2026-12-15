@@ -1,6 +1,8 @@
 package com.ka17aan.youstudy
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -32,11 +34,24 @@ enum class NavTab(val label: String, val iconRes: Int) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var screenshotObserver: ScreenshotObserver? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StudyPrefs.loadIntoRepository(this)
         if (StudyRepository.remindersEnabled) {
             StudyReminderReceiver.scheduleDailyReminders(this)
+        }
+        handleIncomingYouTubeIntent(intent)
+
+        screenshotObserver = ScreenshotObserver(this).also { obs ->
+            try {
+                contentResolver.registerContentObserver(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    true,
+                    obs
+                )
+            } catch (_: Exception) {}
         }
 
         setContent {
@@ -45,7 +60,17 @@ class MainActivity : ComponentActivity() {
                 var showSplash by remember { mutableStateOf(true) }
                 var showSetupDialog by remember { mutableStateOf(!StudyRepository.hasCompletedOnboarding) }
                 var showBlockerPage by remember { mutableStateOf(false) }
-                var currentTab by remember { mutableStateOf(NavTab.FOCUS) }
+                var currentTab by remember {
+                    mutableStateOf(if (StudyRepository.sharedVideoRequest != null) NavTab.WATCH else NavTab.FOCUS)
+                }
+                val watchTrigger = StudyRepository.openWatchTabTrigger
+                LaunchedEffect(watchTrigger) {
+                    if (watchTrigger > 0) {
+                        showSplash = false
+                        showBlockerPage = false
+                        currentTab = NavTab.WATCH
+                    }
+                }
 
                 if (showSplash) {
                     SplashScreen(onFinished = { showSplash = false })

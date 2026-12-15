@@ -347,6 +347,24 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                         }
                     )
                 }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = colors.elevated)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-Arrange Screenshots", fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 14.sp)
+                        Text("Chapter: ${StudyRepository.activeStudyChapter}", fontSize = 11.sp, color = colors.accent)
+                    }
+                    Switch(
+                        checked = StudyRepository.autoArrangeScreenshots,
+                        onCheckedChange = {
+                            StudyRepository.autoArrangeScreenshots = it
+                            StudyPrefs.saveStats(context)
+                        }
+                    )
+                }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.subtleDivider)
 

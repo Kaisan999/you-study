@@ -12,11 +12,19 @@ import androidx.core.app.NotificationCompat
 import com.ka17aan.youstudy.MainActivity
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.StudyPrefs
+import com.ka17aan.youstudy.data.StudyRepository
 import java.util.Calendar
 
 class StudyReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            StudyPrefs.loadIntoRepository(context)
+            if (StudyRepository.remindersEnabled) {
+                scheduleDailyReminders(context)
+            }
+            return
+        }
         val isTest = intent?.getBooleanExtra("is_test", false) ?: false
         if (!isTest && !StudyPrefs.isTargetPending(context)) {
             return
@@ -42,7 +50,13 @@ class StudyReminderReceiver : BroadcastReceiver() {
         val notif = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_you_study_logo)
             .setContentTitle("You Study • Daily Target Pending!")
-            .setContentText("Aaj ka goal poora karne ke liye $remaining min baaki hain. Abhi session start karein!")
+            .setContentText(
+                buildString {
+                    append("Aaj ka goal poora karne ke liye $remaining min baaki hain.")
+                    val pSummary = StudyPrefs.getPlaylistTargetSummary(context)
+                    if (pSummary.isNotBlank()) append(" • $pSummary")
+                }
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pi)
@@ -68,7 +82,17 @@ class StudyReminderReceiver : BroadcastReceiver() {
                     set(Calendar.SECOND, 0)
                     if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
                 }
-                am.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+                    } else {
+                        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+                    }
+                } catch (_: Exception) {
+                    am.setInexactRepeating(AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+                }
             }
         }
 

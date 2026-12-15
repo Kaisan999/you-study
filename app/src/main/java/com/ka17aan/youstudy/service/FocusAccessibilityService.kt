@@ -2,65 +2,115 @@ package com.ka17aan.youstudy.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.ka17aan.youstudy.MainActivity
+import com.ka17aan.youstudy.BlockedShieldActivity
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 
 class FocusAccessibilityService : AccessibilityService() {
 
     private var lastRedirectTime = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        StudyPrefs.loadIntoRepository(applicationContext)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!StudyRepository.isSessionActive) return
         val pkg = event?.packageName?.toString() ?: return
-
+        if (pkg == "com.google.android.youtube" && StudyRepository.autoArrangeScreenshots) {
+            rootInActiveWindow?.let { root ->
+                extractYouTubeTitle(root)?.let { title ->
+                    if (title.length > 5) {
+                        StudyRepository.lastYouTubeAppVideoTitle = title
+                    }
+                }
+            }
+        }
+        if (!StudyRepository.isSessionActive) return
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
 
-        var shouldBlock = StudyRepository.blockedApps.any { it.packageName == pkg && it.isBlocked }
+        var blockedPkg: String? = StudyRepository.blockedApps.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
 
-        if (!shouldBlock) {
+        if (blockedPkg == null) {
             for (win in windows) {
                 val root = win.root ?: continue
                 val winPkg = root.packageName?.toString() ?: continue
-                if (StudyRepository.blockedApps.any { it.packageName == winPkg && it.isBlocked }) {
-                    shouldBlock = true
+                if (winPkg == packageName) continue
+                val match = StudyRepository.blockedApps.firstOrNull { it.packageName == winPkg && it.isBlocked }
+                if (match != null) {
+                    blockedPkg = match.packageName
                     break
                 }
                 if (StudyRepository.blockReelsAndShorts && containsShortsOrReels(root)) {
-                    shouldBlock = true
+                    blockedPkg = winPkg
                     break
                 }
             }
         }
 
-        if (!shouldBlock && StudyRepository.blockReelsAndShorts) {
+        if (blockedPkg == null && StudyRepository.blockReelsAndShorts) {
             val root = rootInActiveWindow
-            if (root != null && containsShortsOrReels(root)) shouldBlock = true
+            if (root != null && containsShortsOrReels(root)) blockedPkg = pkg
         }
 
-        if (shouldBlock) {
+        if (blockedPkg != null) {
             val now = System.currentTimeMillis()
-            if (now - lastRedirectTime > 900L) {
+            if (now - lastRedirectTime > 250L) {
                 lastRedirectTime = now
                 StudyRepository.pickupsBlocked++
                 StudyPrefs.saveStats(applicationContext)
 
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                flashInstantOverlayCover()
 
-                val redirectIntent = Intent(this, MainActivity::class.java).apply {
+                val appLabel = try {
+                    val info = packageManager.getApplicationInfo(blockedPkg, 0)
+                    packageManager.getApplicationLabel(info).toString()
+                } catch (_: Exception) {
+                    StudyRepository.blockedApps.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
+                }
+
+                performGlobalAction(GLOBAL_ACTION_BACK)
+
+                val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
                     )
-                    putExtra("blocked_redirect", true)
+                    putExtra("blocked_pkg", blockedPkg)
+                    putExtra("blocked_app_name", appLabel)
                 }
-                startActivity(redirectIntent)
+                startActivity(shieldIntent)
             }
         }
+    }
+
+    private fun flashInstantOverlayCover() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val blackView = View(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#0E0F12")) }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE
+            )
+            wm.addView(blackView, params)
+            mainHandler.postDelayed({
+                try { wm.removeView(blackView) } catch (_: Exception) {}
+            }, 350L)
+        } catch (_: Exception) {}
     }
 
     private fun containsShortsOrReels(root: AccessibilityNodeInfo): Boolean {
@@ -71,6 +121,20 @@ class FocusAccessibilityService : AccessibilityService() {
             "com.instagram.android:id/clips_viewer_view_pager"
         )
         return ids.any { id -> !root.findAccessibilityNodeInfosByViewId(id).isNullOrEmpty() }
+    }
+
+    private fun extractYouTubeTitle(root: AccessibilityNodeInfo): String? {
+        val titleIds = listOf(
+            "com.google.android.youtube:id/title",
+            "com.google.android.youtube:id/watch_title",
+            "com.google.android.youtube:id/video_title"
+        )
+        for (id in titleIds) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id)
+            val txt = nodes?.firstOrNull()?.text?.toString()?.trim()
+            if (!txt.isNullOrBlank() && txt.length > 5) return txt
+        }
+        return null
     }
 
     override fun onInterrupt() {}

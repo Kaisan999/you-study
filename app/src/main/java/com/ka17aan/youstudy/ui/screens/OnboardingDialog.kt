@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
+import com.ka17aan.youstudy.data.PlaylistVideo
+import com.ka17aan.youstudy.service.ScreenshotObserver
 import com.ka17aan.youstudy.service.StudyReminderReceiver
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 

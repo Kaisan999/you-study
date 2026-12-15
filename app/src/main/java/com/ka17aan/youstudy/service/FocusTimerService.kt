@@ -184,4 +184,56 @@ class FocusTimerService : Service() {
         scope.cancel()
         super.onDestroy()
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingYouTubeIntent(intent)
+    }
+
+    override fun onDestroy() {
+        screenshotObserver?.let {
+            try { contentResolver.unregisterContentObserver(it) } catch (_: Exception) {}
+        }
+        super.onDestroy()
+    }
+
+    private fun handleIncomingYouTubeIntent(intent: Intent?) {
+        if (intent == null) return
+        val rawText = when (intent.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+            Intent.ACTION_VIEW -> intent.dataString ?: ""
+            else -> ""
+        }
+        if (rawText.isBlank()) return
+        val videoId = extractYouTubeVideoId(rawText)
+        if (videoId.isNotBlank()) {
+            val playlistId = Regex("[?&]list=([A-Za-z0-9_-]+)").find(rawText)?.groupValues?.getOrNull(1) ?: ""
+            val sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.isNotBlank() }
+                ?: "Shared YouTube Lecture ($videoId)"
+            StudyRepository.sharedVideoRequest = PlaylistVideo(
+                videoId = videoId,
+                title = sharedTitle,
+                publishedAt = "",
+                playlistTitle = if (playlistId.isNotBlank()) "Shared Playlist" else "Shared from YouTube",
+                playlistId = playlistId
+            )
+            StudyRepository.openWatchTabTrigger++
+        }
+    }
+
+    private fun extractYouTubeVideoId(text: String): String {
+        val patterns = listOf(
+            Regex("youtu\.be/([A-Za-z0-9_-]{11})"),
+            Regex("[?&]v=([A-Za-z0-9_-]{11})"),
+            Regex("youtube\.com/shorts/([A-Za-z0-9_-]{11})"),
+            Regex("youtube\.com/live/([A-Za-z0-9_-]{11})"),
+            Regex("youtube\.com/embed/([A-Za-z0-9_-]{11})")
+        )
+        for (p in patterns) {
+            val m = p.find(text)
+            if (m != null) return m.groupValues[1]
+        }
+        return ""
+    }
 }
