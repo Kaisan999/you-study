@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">You Study</string>
     <string name="accessibility_service_label">You Study Focus &amp; Reels Blocker</string>
-    <string name="accessibility_service_description">Blocks distracting apps, Instagram Reels, and YouTube Shorts while your You Study focus session is active.</string>
+    <string name="accessibility_service_description">Blocks distracting apps, Instagram Reels, YouTube Shorts, and floating mini-players while your You Study focus session is active.</string>
 </resources>

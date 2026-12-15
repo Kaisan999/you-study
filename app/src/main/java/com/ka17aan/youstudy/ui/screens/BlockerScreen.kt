@@ -1,7 +1,5 @@
 package com.ka17aan.youstudy.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -10,7 +8,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,13 +18,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ka17aan.youstudy.R
+import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
-import com.ka17aan.youstudy.ui.theme.*
+import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BlockerScreen() {
+fun BlockerScreen(onOpenSetup: () -> Unit) {
     val context = LocalContext.current
+    val colors = LocalStudyColors.current
     var newChannel by remember { mutableStateOf("") }
 
     Column(
@@ -44,54 +43,16 @@ fun BlockerScreen() {
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
-                Text("Focus Shield & Blocker", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = IvoryTextPrimary)
-                Text("Reels, Shorts, Schedules & YouTube Study Mode", fontSize = 12.sp, color = MutedTextSecondary)
+                Text("Focus Shield & Blocker", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text("Blocks Apps, Reels, Shorts & PiP Mini-Players", fontSize = 12.sp, color = colors.textSecondary)
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // System Permissions
         Card(
-            colors = CardDefaults.cardColors(containerColor = CardSurface),
-            border = BorderStroke(1.dp, SlateBluePrimary.copy(alpha = 0.6f)),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("System Permissions", fontWeight = FontWeight.Bold, color = WarmGoldAccent)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "Real App Blocking aur Reels/Shorts detection ke liye Accessibility aur Usage Access enable karein.",
-                    fontSize = 12.sp,
-                    color = MutedTextSecondary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Accessibility", fontSize = 12.sp, color = IvoryTextPrimary)
-                    }
-                    OutlinedButton(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Usage Access", fontSize = 12.sp, color = IvoryTextPrimary)
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Reels & Shorts Blocker
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardSurface),
-            border = BorderStroke(1.dp, SubtleBorder),
+            colors = CardDefaults.cardColors(containerColor = colors.card),
+            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.6f)),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -101,35 +62,59 @@ fun BlockerScreen() {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Block Reels & YouTube Shorts", fontWeight = FontWeight.Bold, color = IvoryTextPrimary)
-                    Text("Lectures chalne dein, infinite feeds block karein", fontSize = 12.sp, color = MutedTextSecondary)
+                    Text("Permissions & Class Setup", fontWeight = FontWeight.Bold, color = colors.accent)
+                    Text("Accessibility, Usage, Overlay & Notification check karein", fontSize = 12.sp, color = colors.textSecondary)
+                }
+                Button(
+                    onClick = onOpenSetup,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Check", color = colors.bg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = colors.card),
+            border = BorderStroke(1.dp, colors.border),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Block Reels, Shorts & PiP", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    Text("Floating mini-window aur infinite scroll auto-close karein", fontSize = 12.sp, color = colors.textSecondary)
                 }
                 Switch(
                     checked = StudyRepository.blockReelsAndShorts,
-                    onCheckedChange = { StudyRepository.blockReelsAndShorts = it },
-                    colors = SwitchDefaults.colors(checkedTrackColor = MutedSageSuccess)
+                    onCheckedChange = {
+                        StudyRepository.blockReelsAndShorts = it
+                        StudyPrefs.saveStats(context)
+                    }
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // YouTube Study Mode Whitelist
-        Text("YouTube Study Whitelist", fontWeight = FontWeight.Bold, color = IvoryTextPrimary, fontSize = 15.sp)
+        Text("YouTube Study Whitelist", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
         Spacer(modifier = Modifier.height(8.dp))
         Card(
-            colors = CardDefaults.cardColors(containerColor = CardSurface),
-            border = BorderStroke(1.dp, SubtleBorder),
+            colors = CardDefaults.cardColors(containerColor = colors.card),
+            border = BorderStroke(1.dp, colors.border),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudyRepository.whitelistedChannels.forEach { ch ->
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(ch, fontSize = 12.sp, color = IvoryTextPrimary) }
-                        )
+                        AssistChip(onClick = {}, label = { Text(ch, fontSize = 12.sp, color = colors.textPrimary) })
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -147,53 +132,20 @@ fun BlockerScreen() {
                             newChannel = ""
                         }
                     }) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add channel", tint = WarmGoldAccent)
+                        Icon(Icons.Rounded.Add, contentDescription = "Add channel", tint = colors.accent)
                     }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // Auto-Lock Schedules
-        Text("Auto-Lock Schedules", fontWeight = FontWeight.Bold, color = IvoryTextPrimary, fontSize = 15.sp)
-        Spacer(modifier = Modifier.height(8.dp))
-        StudyRepository.schedules.forEachIndexed { idx, sch ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CardSurface),
-                border = BorderStroke(1.dp, SubtleBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = WarmGoldAccent)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(sch.title, fontWeight = FontWeight.SemiBold, color = IvoryTextPrimary)
-                        Text(sch.timeWindow, fontSize = 12.sp, color = MutedTextSecondary)
-                    }
-                    Switch(
-                        checked = sch.isEnabled,
-                        onCheckedChange = { StudyRepository.schedules[idx] = sch.copy(isEnabled = it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = SlateBluePrimary)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Blocked Apps List", fontWeight = FontWeight.Bold, color = IvoryTextPrimary, fontSize = 15.sp)
+        Text("Blocked Apps List", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
         Spacer(modifier = Modifier.height(8.dp))
 
         StudyRepository.blockedApps.forEachIndexed { index, app ->
             Card(
-                colors = CardDefaults.cardColors(containerColor = CardSurface),
-                border = BorderStroke(1.dp, SubtleBorder),
+                colors = CardDefaults.cardColors(containerColor = colors.card),
+                border = BorderStroke(1.dp, colors.border),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -205,15 +157,14 @@ fun BlockerScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(app.name, fontWeight = FontWeight.SemiBold, color = IvoryTextPrimary)
-                        Text(app.packageName, fontSize = 11.sp, color = MutedTextSecondary)
+                        Text(app.name, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                        Text(app.packageName, fontSize = 11.sp, color = colors.textSecondary)
                     }
                     Switch(
                         checked = app.isBlocked,
                         onCheckedChange = { checked ->
                             StudyRepository.blockedApps[index] = app.copy(isBlocked = checked)
-                        },
-                        colors = SwitchDefaults.colors(checkedTrackColor = SlateBluePrimary)
+                        }
                     )
                 }
             }

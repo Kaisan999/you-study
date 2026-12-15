@@ -7,12 +7,12 @@
         android:fillColor="#1C212B"
         android:pathData="M32,8 A24,24 0 1,1 31.99,8 Z"
         android:strokeWidth="2"
-        android:strokeColor="#D4A373" />
+        android:strokeColor="#C99A6B" />
     <path
-        android:fillColor="#ECE7DF"
+        android:fillColor="#F2EFE9"
         android:pathData="M21,24 L43,24 L43,40 L21,40 Z"
         android:strokeWidth="1.5"
-        android:strokeColor="#8FA89B" />
+        android:strokeColor="#7B968A" />
     <path
         android:fillColor="#1C212B"
         android:pathData="M26,29 L38,29 L38,31.5 L26,31.5 Z M26,34 L34,34 L34,36.5 L26,36.5 Z" />

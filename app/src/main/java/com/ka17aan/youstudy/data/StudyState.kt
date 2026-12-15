@@ -2,6 +2,7 @@ package com.ka17aan.youstudy.data
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,56 +30,61 @@ data class StudyTask(
 data class FlashcardItem(
     val front: String,
     val back: String,
-    val subject: String
+    val subject: String,
+    val targetClass: String
 )
 
 data class StudyQuestion(
     val question: String,
     val options: List<String>,
     val correctIndex: Int,
-    val subject: String
-)
-
-data class FocusSchedule(
-    val title: String,
-    val timeWindow: String,
-    val isEnabled: Boolean
+    val chapter: String,
+    val targetClass: String
 )
 
 object StudyRepository {
+    var isDarkTheme by mutableStateOf(true)
+    var hasCompletedOnboarding by mutableStateOf(false)
+
+    var selectedClass by mutableStateOf("Class 10")
+    val availableClasses = listOf("Class 10", "Class 11", "Class 12")
+
+    var selectedBoard by mutableStateOf("CBSE")
+    val availableBoards = listOf("CBSE", "Bihar Board")
+
+    // Persistent Timer State
     var isSessionActive by mutableStateOf(false)
-    var isStrictMode by mutableStateOf(true)
+    var isStrictMode by mutableStateOf(false)
     var blockReelsAndShorts by mutableStateOf(true)
+    var remindersEnabled by mutableStateOf(true)
     var timerMode by mutableStateOf(TimerMode.POMODORO)
     var selectedMinutes by mutableIntStateOf(25)
+    var totalSeconds by mutableIntStateOf(25 * 60)
+    var remainingSeconds by mutableIntStateOf(25 * 60)
+    var elapsedSeconds by mutableIntStateOf(0)
+    var sessionEndTimeMillis by mutableLongStateOf(0L)
 
-    var focusQualityScore by mutableIntStateOf(95)
-    var streakDays by mutableIntStateOf(12)
-    var focusXp by mutableIntStateOf(680)
-    var todayMinutesStudied by mutableIntStateOf(145)
-    var dailyGoalMinutes by mutableIntStateOf(240)
-    var pickupsBlocked by mutableIntStateOf(18)
-    var selectedSound by mutableStateOf("Soft Rain")
+    // Real Stats Only
+    var streakDays by mutableIntStateOf(0)
+    var focusXp by mutableIntStateOf(0)
+    var todayMinutesStudied by mutableIntStateOf(0)
+    var dailyGoalMinutes by mutableIntStateOf(120)
+    var pickupsBlocked by mutableIntStateOf(0)
 
-    val weeklyHours = listOf(
-        "Mon" to 3.2f,
-        "Tue" to 4.5f,
-        "Wed" to 2.8f,
-        "Thu" to 5.1f,
-        "Fri" to 4.0f,
-        "Sat" to 5.8f,
-        "Sun" to 2.4f
+    var selectedSound by mutableStateOf("Silent")
+    var isAudioPlaying by mutableStateOf(false)
+
+    val completedChapterIds = mutableStateListOf<String>()
+
+    val weeklyMinutes = mutableStateListOf(
+        "Mon" to 0, "Tue" to 0, "Wed" to 0, "Thu" to 0, "Fri" to 0, "Sat" to 0, "Sun" to 0
     )
 
-    val studyTasks = mutableStateListOf(
-        StudyTask(1, "Electrostatics & Gauss Law PYQs", "Physics", 60, false),
-        StudyTask(2, "Organic Chemistry Mechanisms", "Chemistry", 45, true),
-        StudyTask(3, "Definite Integration Practice", "Maths", 50, false)
-    )
+    val studyTasks = mutableStateListOf<StudyTask>()
 
     val blockedApps = mutableStateListOf(
         BlockedAppItem("Instagram (Reels & Feed)", "com.instagram.android", true),
-        BlockedAppItem("YouTube (Shorts)", "com.google.android.youtube", true),
+        BlockedAppItem("YouTube (Full & Shorts)", "com.google.android.youtube", true),
         BlockedAppItem("Snapchat", "com.snapchat.android", true),
         BlockedAppItem("X (Twitter)", "com.twitter.android", false),
         BlockedAppItem("Facebook", "com.facebook.katana", false)
@@ -87,51 +93,23 @@ object StudyRepository {
     val whitelistedChannels = mutableStateListOf(
         "Physics Wallah",
         "Khan Academy",
-        "MIT OpenCourseWare",
-        "Unacademy JEE/NEET"
-    )
-
-    val schedules = mutableStateListOf(
-        FocusSchedule("Morning Deep Study", "06:00 AM - 09:00 AM", true),
-        FocusSchedule("Night Revision Lock", "09:30 PM - 11:30 PM", false)
+        "Bihar Board Study"
     )
 
     val flashcards = mutableStateListOf(
-        FlashcardItem(
-            "What is the SI unit of Electric Flux?",
-            "N·m²/C (Newton meter squared per Coulomb) or Volt-meter (V·m)",
-            "Physics"
-        ),
-        FlashcardItem(
-            "What does FSRS stand for in Spaced Repetition?",
-            "Free Spaced Repetition Scheduler — adapts intervals based on your memory stability.",
-            "Study Science"
-        ),
-        FlashcardItem(
-            "Derivative of ln(x) with respect to x?",
-            "1 / x  (for x > 0)",
-            "Mathematics"
-        )
+        FlashcardItem("Light: Power of Lens SI unit?", "Dioptre (D) = 1 / f(in meters)", "Science", "Class 10"),
+        FlashcardItem("Sum of zeroes of ax² + bx + c?", "-b / a  |  Product = c / a", "Maths", "Class 10"),
+        FlashcardItem("Work-Energy Theorem statement?", "Work done by net force = Change in Kinetic Energy (ΔK)", "Physics", "Class 11"),
+        FlashcardItem("pH + pOH at 298K?", "14", "Chemistry", "Class 11"),
+        FlashcardItem("SI unit of Electric Flux?", "N·m²/C or Volt-meter (V·m)", "Physics", "Class 12"),
+        FlashcardItem("Kohlrausch's Law use?", "Limiting molar conductivity of weak electrolytes nikalne me", "Chemistry", "Class 12")
     )
 
-    val quizQuestions = listOf(
-        StudyQuestion(
-            question = "Active Recall aur Spaced Repetition se memory retention kitna improve hota hai?",
-            options = listOf("Koi farq nahi", "2x se 3x zyada", "Sirf 5%", "Kam ho jata hai"),
-            correctIndex = 1,
-            subject = "Study Science"
-        ),
-        StudyQuestion(
-            question = "Newton's Second Law of Motion ka formula kya hai?",
-            options = listOf("F = m / a", "E = mc²", "F = m × a", "P = V × I"),
-            correctIndex = 2,
-            subject = "Physics"
-        ),
-        StudyQuestion(
-            question = "Pomodoro technique me ek standard deep-focus block kitne minute ka hota hai?",
-            options = listOf("5 minutes", "25 minutes", "120 minutes", "2 minutes"),
-            correctIndex = 1,
-            subject = "Productivity"
-        )
-    )
+    fun resetTimerDuration(minutes: Int) {
+        selectedMinutes = minutes
+        totalSeconds = minutes * 60
+        remainingSeconds = minutes * 60
+        elapsedSeconds = 0
+        sessionEndTimeMillis = 0L
+    }
 }
