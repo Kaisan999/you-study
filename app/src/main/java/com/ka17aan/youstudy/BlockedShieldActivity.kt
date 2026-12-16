@@ -4,7 +4,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -32,8 +34,12 @@ import com.ka17aan.youstudy.data.StudyRepository
 class BlockedShieldActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
 
         val blockedPkg = intent.getStringExtra("blocked_pkg") ?: ""
         val blockedAppName = intent.getStringExtra("blocked_app_name")?.takeIf { it.isNotBlank() } ?: "This app"
@@ -50,7 +56,7 @@ class BlockedShieldActivity : ComponentActivity() {
             val remSec = StudyRepository.remainingSeconds
             val mins = remSec / 60
             val secs = remSec % 60
-            val timeStr = String.format("%02d:%02d", mins, secs)
+            val timeStr = String.format(Locale.US, "%02d:%02d", mins, secs)
 
             Box(
                 modifier = Modifier
@@ -179,8 +185,12 @@ during focus",
         }
         startActivity(intent)
         finish()
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun rememberAppIconBitmap(pkg: String): Bitmap? {

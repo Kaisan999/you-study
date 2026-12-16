@@ -3,6 +3,7 @@ package com.ka17aan.youstudy.service
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -21,10 +22,16 @@ class ScreenshotObserver(private val context: Context) : ContentObserver(Handler
 
         val targetUri = uri ?: MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         try {
+            val pathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Images.Media.RELATIVE_PATH
+            } else {
+                @Suppress("DEPRECATION")
+                MediaStore.Images.Media.DATA
+            }
             val projection = arrayOf(
                 MediaStore.Images.Media._ID,
                 MediaStore.Images.Media.DISPLAY_NAME,
-                MediaStore.Images.Media.DATA
+                pathCol
             )
             context.contentResolver.query(
                 targetUri,
@@ -35,7 +42,7 @@ class ScreenshotObserver(private val context: Context) : ContentObserver(Handler
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-                    val dataIdx = cursor.getColumnIndex(MediaStore.Images.Media.DATA)
+                    val dataIdx = cursor.getColumnIndex(pathCol)
                     val idIdx = cursor.getColumnIndex(MediaStore.Images.Media._ID)
                     val fileName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""

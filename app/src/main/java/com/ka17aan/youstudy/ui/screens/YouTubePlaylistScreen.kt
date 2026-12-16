@@ -387,6 +387,7 @@ fun YouTubePlaylistScreen() {
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
+                                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.mediaPlaybackRequiresUserGesture = false
                                 addJavascriptInterface(PlayerBridge { pct ->
                                     val prev = StudyRepository.videoProgressMap[vid.videoId] ?: 0

@@ -38,6 +38,7 @@ object StudyPrefs {
         if (p.getBoolean("is_session_active", false) && savedEnd > System.currentTimeMillis()) {
             StudyRepository.isSessionActive = true
             StudyRepository.sessionEndTimeMillis = savedEnd
+            StudyRepository.remainingSeconds = ((savedEnd - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(1)
         }
         val blockedCsv = p.getString("blocked_packages_csv", "") ?: ""
         if (blockedCsv.isNotBlank()) {

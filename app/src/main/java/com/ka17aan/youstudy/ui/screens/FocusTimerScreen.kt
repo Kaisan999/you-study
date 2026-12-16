@@ -1,4 +1,5 @@
 package com.ka17aan.youstudy.ui.screens
+import java.util.Locale
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -75,7 +76,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
 
     val mins = displaySeconds / 60
     val secs = displaySeconds % 60
-    val timeText = String.format("%02d:%02d", mins, secs)
+    val timeText = String.format(Locale.US, "%02d:%02d", mins, secs)
 
     if (showMindfulPauseDialog) {
         AlertDialog(
