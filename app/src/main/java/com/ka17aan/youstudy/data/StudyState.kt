@@ -17,14 +17,16 @@ data class BlockedAppItem(
 )
 
 data class StudyTask(
+    val id: Int,
     val title: String,
     val subject: String,
-    val isCompleted: Boolean = false
+    val targetMinutes: Int,
+    val isDone: Boolean = false
 )
 
 data class FlashcardItem(
-    val question: String,
-    val answer: String,
+    val front: String,
+    val back: String,
     val subject: String,
     val targetClass: String
 )
