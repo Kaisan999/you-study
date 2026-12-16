@@ -8,7 +8,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class TimerMode { POMODORO, DEEP_FLOW, STOPWATCH }
+enum class TimerMode(val label: String) {
+    POMODORO("Pomodoro"),
+    DEEP_FLOW("Deep Flow"),
+    STOPWATCH("Stopwatch")
+}
 
 data class BlockedAppItem(
     val name: String,

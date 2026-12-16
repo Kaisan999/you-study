@@ -20,6 +20,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
+import com.ka17aan.youstudy.data.PlaylistVideo
+import com.ka17aan.youstudy.service.ScreenshotObserver
 import com.ka17aan.youstudy.service.StudyReminderReceiver
 import com.ka17aan.youstudy.ui.screens.*
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
@@ -180,11 +182,11 @@ class MainActivity : ComponentActivity() {
 
     private fun extractYouTubeVideoId(text: String): String {
         val patterns = listOf(
-            Regex("youtu\.be/([A-Za-z0-9_-]{11})"),
+            Regex("youtu[.]be/([A-Za-z0-9_-]{11})"),
             Regex("[?&]v=([A-Za-z0-9_-]{11})"),
-            Regex("youtube\.com/shorts/([A-Za-z0-9_-]{11})"),
-            Regex("youtube\.com/live/([A-Za-z0-9_-]{11})"),
-            Regex("youtube\.com/embed/([A-Za-z0-9_-]{11})")
+            Regex("youtube[.]com/shorts/([A-Za-z0-9_-]{11})"),
+            Regex("youtube[.]com/live/([A-Za-z0-9_-]{11})"),
+            Regex("youtube[.]com/embed/([A-Za-z0-9_-]{11})")
         )
         for (p in patterns) {
             val m = p.find(text)
