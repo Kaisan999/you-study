@@ -23,13 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
-import com.ka17aan.youstudy.data.PlaylistVideo
-import com.ka17aan.youstudy.service.ScreenshotObserver
 import com.ka17aan.youstudy.service.StudyReminderReceiver
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 
@@ -54,13 +53,18 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
-        title = { Text("Setup You Study", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+        title = {
+            Column {
+                Text("Configure ApexStudy", color = colors.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                Text("Personalize your curriculum & focus shield", color = colors.textSecondary, fontSize = 12.sp)
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("1. Board Chunein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
+                Text("1. Select Education Board", fontWeight = FontWeight.Bold, color = colors.primary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudyRepository.availableBoards.forEach { board ->
                         val selected = StudyRepository.selectedBoard == board
@@ -79,13 +83,14 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                                 fontSize = 12.sp,
                                 color = if (selected) Color.White else colors.textPrimary,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                             )
                         }
                     }
                 }
 
-                Text("2. Class Chunein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
+                Text("2. Select Class", fontWeight = FontWeight.Bold, color = colors.primary, fontSize = 12.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StudyRepository.availableClasses.forEach { cls ->
                         val selected = StudyRepository.selectedClass == cls
@@ -94,6 +99,7 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                             color = if (selected) colors.primary else colors.elevated,
                             modifier = Modifier.clickable {
                                 StudyRepository.selectedClass = cls
+                                StudyRepository.activeFocusSubject = StudyRepository.availableSubjectsForClass().first()
                                 StudyPrefs.saveStats(context)
                             }
                         ) {
@@ -102,24 +108,24 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                                 fontSize = 12.sp,
                                 color = if (selected) Color.White else colors.textPrimary,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                             )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("3. Permissions Allow Karein", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
+                Text("3. System Permissions", fontWeight = FontWeight.Bold, color = colors.primary, fontSize = 12.sp)
 
                 PermissionActionRow("Notifications (Timer & Reminders)", notifGranted) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-                PermissionActionRow("Accessibility (Reels/Shorts Blocker)", isAccessibilityEnabled(context)) {
+                PermissionActionRow("Accessibility (App & Reels Shield)", isAccessibilityEnabled(context)) {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }
-                PermissionActionRow("Usage Access (Screen Time)", hasUsageStatsPermission(context)) {
+                PermissionActionRow("Usage Access (Screen Analytics)", hasUsageStatsPermission(context)) {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }
                 PermissionActionRow("Display Over Other Apps", Settings.canDrawOverlays(context)) {
@@ -135,9 +141,10 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                     if (StudyRepository.remindersEnabled) StudyReminderReceiver.scheduleDailyReminders(context)
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Save & Start", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Save & Launch", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -160,7 +167,7 @@ private fun PermissionActionRow(title: String, isGranted: Boolean, onClick: () -
         ) {
             Text(title, fontSize = 12.sp, color = colors.textPrimary, modifier = Modifier.weight(1f))
             Text(
-                text = if (isGranted) "Allowed ✓" else "Allow ->",
+                text = if (isGranted) "Active ✓" else "Enable ->",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isGranted) colors.success else colors.accent

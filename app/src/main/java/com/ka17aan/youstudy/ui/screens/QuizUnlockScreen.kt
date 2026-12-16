@@ -1,14 +1,14 @@
 package com.ka17aan.youstudy.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,24 +21,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.*
+import android.content.Intent
+import com.ka17aan.youstudy.ui.components.InAppPdfViewerDialog
+import com.ka17aan.youstudy.ui.components.SaasCard
+import com.ka17aan.youstudy.ui.components.SegmentedTabBar
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 
 @Composable
 fun QuizUnlockScreen() {
     val context = LocalContext.current
     val colors = LocalStudyColors.current
-    var activeSubTab by remember { mutableIntStateOf(0) } // 0=Formulas, 1=Board Test PDF, 2=Quiz, 3=Flashcards
+    var activeSubTab by remember { mutableIntStateOf(0) } // 0=Formulas, 1=Board Test PDF, 2=Quiz, 3=Cards
     var selectedChapterFilter by remember { mutableStateOf("All") }
+    var formulaQuery by remember { mutableStateOf("") }
 
     var cardIndex by remember { mutableIntStateOf(0) }
     var isFlipped by remember { mutableStateOf(false) }
+    var showAddCardDialog by remember { mutableStateOf(false) }
+    var newCardFront by remember { mutableStateOf("") }
+    var newCardBack by remember { mutableStateOf("") }
+    var newCardSubject by remember { mutableStateOf(StudyRepository.activeFocusSubject) }
+
     var quizIndex by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableIntStateOf(-1) }
     var feedbackText by remember { mutableStateOf("") }
+    var quizAttempted by remember { mutableIntStateOf(0) }
+    var quizCorrect by remember { mutableIntStateOf(0) }
 
-    // Board Test Creator State
     val classChapters = remember(StudyRepository.selectedClass) {
         SyllabusCatalog.chapters.filter { it.className == StudyRepository.selectedClass }
     }
@@ -48,14 +62,22 @@ fun QuizUnlockScreen() {
     var selectedFullMarks by remember { mutableIntStateOf(80) }
     var generatedPaper by remember { mutableStateOf<GeneratedBoardPaper?>(null) }
     var pdfStatusMsg by remember { mutableStateOf("") }
+    var savedPdfResult by remember { mutableStateOf<SavedPdfResult?>(null) }
+    var showPdfViewer by remember { mutableStateOf(false) }
     var scoredMarksInput by remember { mutableStateOf("") }
 
     val classFormulas = remember(StudyRepository.selectedClass) {
         SyllabusCatalog.formulas.filter { it.className == StudyRepository.selectedClass }
     }
     val formulaChapters = remember(classFormulas) { listOf("All") + classFormulas.map { it.chapter }.distinct() }
-    val filteredFormulas = remember(classFormulas, selectedChapterFilter) {
-        if (selectedChapterFilter == "All") classFormulas else classFormulas.filter { it.chapter == selectedChapterFilter }
+    val filteredFormulas = remember(classFormulas, selectedChapterFilter, formulaQuery) {
+        classFormulas.filter {
+            (selectedChapterFilter == "All" || it.chapter == selectedChapterFilter) &&
+                (formulaQuery.isBlank() ||
+                    it.title.contains(formulaQuery, ignoreCase = true) ||
+                    it.formula.contains(formulaQuery, ignoreCase = true) ||
+                    it.explanation.contains(formulaQuery, ignoreCase = true))
+        }
     }
 
     val classQuizzes = remember(StudyRepository.selectedClass, selectedChapterFilter) {
@@ -65,7 +87,7 @@ fun QuizUnlockScreen() {
     val quizChapters = remember(StudyRepository.selectedClass) {
         listOf("All") + SyllabusCatalog.quizzes.filter { it.targetClass == StudyRepository.selectedClass }.map { it.chapter }.distinct()
     }
-    val classFlashcards = remember(StudyRepository.selectedClass) {
+    val classFlashcards = remember(StudyRepository.selectedClass, StudyRepository.flashcards.size) {
         StudyRepository.flashcards.filter { it.targetClass == StudyRepository.selectedClass }.ifEmpty { StudyRepository.flashcards }
     }
 
@@ -74,6 +96,79 @@ fun QuizUnlockScreen() {
         animationSpec = tween(durationMillis = 280),
         label = "card_flip"
     )
+
+    if (showPdfViewer && savedPdfResult != null) {
+        val pdfRes = savedPdfResult!!
+        InAppPdfViewerDialog(
+            title = generatedPaper?.chapter ?: "Board Practice Paper",
+            pdfUri = pdfRes.contentUri,
+            pdfFilePath = pdfRes.absoluteFilePath,
+            onShare = pdfRes.contentUri?.let { uri ->
+                {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share Board Paper PDF"))
+                }
+            },
+            onDismiss = { showPdfViewer = false }
+        )
+    }
+
+    if (showAddCardDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddCardDialog = false },
+            containerColor = colors.card,
+            title = { Text("Create Flashcard", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newCardSubject,
+                        onValueChange = { newCardSubject = it },
+                        label = { Text("Subject") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = newCardFront,
+                        onValueChange = { newCardFront = it },
+                        label = { Text("Question / Prompt") }
+                    )
+                    OutlinedTextField(
+                        value = newCardBack,
+                        onValueChange = { newCardBack = it },
+                        label = { Text("Answer / Formula") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newCardFront.isNotBlank() && newCardBack.isNotBlank()) {
+                        StudyRepository.flashcards.add(
+                            0,
+                            FlashcardItem(
+                                front = newCardFront.trim(),
+                                back = newCardBack.trim(),
+                                subject = newCardSubject.ifBlank { "General" },
+                                targetClass = StudyRepository.selectedClass,
+                                masteryLevel = 0
+                            )
+                        )
+                        StudyPrefs.saveStats(context)
+                        newCardFront = ""
+                        newCardBack = ""
+                        cardIndex = 0
+                        isFlipped = false
+                        showAddCardDialog = false
+                    }
+                }) { Text("Save Card", color = colors.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCardDialog = false }) { Text("Cancel", color = colors.textSecondary) }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -85,48 +180,39 @@ fun QuizUnlockScreen() {
             Image(painter = painterResource(id = R.drawable.ic_brain_spark), contentDescription = "Recall", modifier = Modifier.size(44.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Column {
-                Text("Recall, Formulas & Board Test", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                Text("${StudyRepository.selectedClass} • ${StudyRepository.selectedBoard}", fontSize = 12.sp, color = colors.accent)
+                Text("Recall, Formulas & Board Test", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                Text("${StudyRepository.selectedClass} • ${StudyRepository.selectedBoard}", fontSize = 12.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.padding(4.dp)) {
-                listOf("Formulas", "Board Test", "Quiz", "Cards").forEachIndexed { idx, title ->
-                    val active = activeSubTab == idx
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (active) colors.card else colors.elevated,
-                        shadowElevation = if (active) 2.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                activeSubTab = idx
-                                selectedChapterFilter = "All"
-                                quizIndex = 0
-                                selectedOption = -1
-                                feedbackText = ""
-                            }
-                    ) {
-                        Text(
-                            text = title,
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) colors.primary else colors.textSecondary,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+        SegmentedTabBar(
+            tabs = listOf("Formulas", "Board Test", "Quiz", "Cards"),
+            selectedIndex = activeSubTab,
+            onSelect = { idx ->
+                activeSubTab = idx
+                selectedChapterFilter = "All"
+                quizIndex = 0
+                selectedOption = -1
+                feedbackText = ""
             }
-        }
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
         when (activeSubTab) {
             0 -> {
+                OutlinedTextField(
+                    value = formulaQuery,
+                    onValueChange = { formulaQuery = it },
+                    placeholder = { Text("Search formulas, laws, theorems...", fontSize = 12.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     formulaChapters.forEach { ch ->
                         FilterChip(selected = selectedChapterFilter == ch, onClick = { selectedChapterFilter = ch }, label = { Text(ch, fontSize = 11.sp) })
@@ -134,7 +220,7 @@ fun QuizUnlockScreen() {
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 filteredFormulas.forEach { item ->
-                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    SaasCard(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text("${item.subject} • ${item.chapter}", fontSize = 11.sp, color = colors.accent, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(4.dp))
@@ -151,7 +237,7 @@ fun QuizUnlockScreen() {
             }
 
             1 -> {
-                ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                SaasCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Create Board-Format Chapter Test", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
                         Spacer(modifier = Modifier.height(10.dp))
@@ -203,7 +289,7 @@ fun QuizUnlockScreen() {
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Generate Board Paper", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Generate Board Paper + Answer Key", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -211,7 +297,7 @@ fun QuizUnlockScreen() {
                 if (generatedPaper != null) {
                     val paper = generatedPaper!!
                     Spacer(modifier = Modifier.height(14.dp))
-                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    SaasCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("${paper.board} Board Paper • ${paper.fullMarks} Marks", fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp)
                             Text("${paper.subject} — ${paper.chapter}", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 15.sp)
@@ -227,17 +313,34 @@ fun QuizUnlockScreen() {
                             paper.sectionC.take(2).forEach { Text(it, fontSize = 11.sp, color = colors.textSecondary, modifier = Modifier.padding(vertical = 2.dp)) }
 
                             Spacer(modifier = Modifier.height(12.dp))
-                            FilledTonalButton(
-                                onClick = {
-                                    val savedPath = TestPdfGenerator.savePaperAsPdf(context, paper)
-                                    pdfStatusMsg = if (savedPath != null) "PDF Saved: $savedPath" else "PDF save failed."
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(painter = painterResource(id = R.drawable.ic_pdf_doc), contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Save Full Paper as PDF", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        val res = TestPdfGenerator.savePaperWithResult(context, paper)
+                                        if (res != null) {
+                                            savedPdfResult = res
+                                            pdfStatusMsg = "PDF Saved: ${res.displayPath}"
+                                            showPdfViewer = true
+                                        } else {
+                                            pdfStatusMsg = "PDF save failed."
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(painter = painterResource(id = R.drawable.ic_pdf_doc), contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Save & Open PDF", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                                if (savedPdfResult != null) {
+                                    Button(
+                                        onClick = { showPdfViewer = true },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("View", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                }
                             }
                             if (pdfStatusMsg.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -245,12 +348,12 @@ fun QuizUnlockScreen() {
                             }
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = colors.subtleDivider)
-                            Text("Apna Score Daalein (Kitna Correct Tha):", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 13.sp)
+                            Text("Log Your Self-Test Score:", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 13.sp)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = scoredMarksInput,
-                                    onValueChange = { scoredMarksInput = it },
+                                    onValueChange = { v -> scoredMarksInput = v.filter { it.isDigit() } },
                                     placeholder = { Text("Marks out of ${paper.fullMarks}", fontSize = 12.sp) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
@@ -280,7 +383,7 @@ fun QuizUnlockScreen() {
                     Text("Saved Test Scores", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(6.dp))
                     StudyRepository.testResults.forEach { res ->
-                        ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        SaasCard(cornerRadius = 14.dp, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                             Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(res.chapter, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 13.sp)
@@ -294,6 +397,18 @@ fun QuizUnlockScreen() {
             }
 
             2 -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Active Recall Quiz", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                    if (quizAttempted > 0) {
+                        val acc = (quizCorrect * 100) / quizAttempted
+                        Text("Accuracy: $quizCorrect/$quizAttempted ($acc%)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     quizChapters.forEach { ch ->
                         FilterChip(
@@ -305,7 +420,7 @@ fun QuizUnlockScreen() {
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 val question = classQuizzes[quizIndex % classQuizzes.size]
-                ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                SaasCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text("${question.targetClass} • ${question.chapter}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(8.dp))
@@ -324,13 +439,17 @@ fun QuizUnlockScreen() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
-                                    .clickable {
+                                    .clickable(enabled = selectedOption == -1) {
                                         selectedOption = idx
+                                        quizAttempted++
                                         if (idx == question.correctIndex) {
-                                            feedbackText = "Sahi jawab! +25 Focus XP earned."
+                                            quizCorrect++
+                                            feedbackText = "Correct! +25 Focus XP earned."
                                             StudyRepository.focusXp += 25
                                             StudyPrefs.saveStats(context)
-                                        } else feedbackText = "Galat jawab — dobara try karein!"
+                                        } else {
+                                            feedbackText = "Incorrect — correct answer: ${question.options[question.correctIndex]}"
+                                        }
                                     }
                             ) {
                                 Text(option, color = colors.textPrimary, modifier = Modifier.padding(14.dp), fontSize = 14.sp)
@@ -352,38 +471,91 @@ fun QuizUnlockScreen() {
             }
 
             else -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val mastered = classFlashcards.count { it.masteryLevel >= 2 }
+                    Text("Mastered: $mastered / ${classFlashcards.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                    FilledTonalButton(onClick = { showAddCardDialog = true }, shape = RoundedCornerShape(10.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New Card", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 val card = classFlashcards[cardIndex % classFlashcards.size]
-                ElevatedCard(
-                    colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
-                    shape = RoundedCornerShape(22.dp),
+                val masteryLabel = when (card.masteryLevel) {
+                    2 -> "Mastered"
+                    1 -> "Learning"
+                    else -> "New"
+                }
+                SaasCard(
+                    cornerRadius = 22.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
                         .graphicsLayer { rotationY = rotation; cameraDistance = 12f * density }
                         .clickable { isFlipped = !isFlipped }
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(22.dp).graphicsLayer { if (rotation > 90f) rotationY = 180f }) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(22.dp)
+                            .graphicsLayer { if (rotation > 90f) rotationY = 180f }
+                    ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (rotation <= 90f) "${card.subject} (${card.targetClass}) • Tap to Flip" else "ANSWER", fontSize = 11.sp, color = colors.accent, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (rotation <= 90f) "${card.subject} • $masteryLabel • Tap to Flip" else "ANSWER",
+                                fontSize = 11.sp,
+                                color = colors.accent,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(modifier = Modifier.height(14.dp))
-                            Text(if (rotation <= 90f) card.front else card.back, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, textAlign = TextAlign.Center)
+                            Text(
+                                text = if (rotation <= 90f) card.front else card.back,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { isFlipped = false; cardIndex = (cardIndex + 1) % classFlashcards.size }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
-                        Text("Repeat Soon", color = colors.danger, fontSize = 12.sp)
+                    FilledTonalButton(
+                        onClick = {
+                            val globalIdx = StudyRepository.flashcards.indexOf(card)
+                            if (globalIdx >= 0) {
+                                StudyRepository.flashcards[globalIdx] = card.copy(masteryLevel = 1)
+                                StudyPrefs.saveStats(context)
+                            }
+                            isFlipped = false
+                            cardIndex = (cardIndex + 1) % classFlashcards.size
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Review Again", color = colors.danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Button(
                         onClick = {
-                            isFlipped = false; StudyRepository.focusXp += 15; StudyPrefs.saveStats(context)
+                            val globalIdx = StudyRepository.flashcards.indexOf(card)
+                            if (globalIdx >= 0) {
+                                StudyRepository.flashcards[globalIdx] = card.copy(masteryLevel = 2)
+                            }
+                            StudyRepository.focusXp += 15
+                            StudyPrefs.saveStats(context)
+                            isFlipped = false
                             cardIndex = (cardIndex + 1) % classFlashcards.size
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.success),
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp)
-                    ) { Text("Got It (+15 XP)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                    ) { Text("Mastered (+15 XP)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
             }
         }

@@ -23,12 +23,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ka17aan.youstudy.R
+import com.ka17aan.youstudy.data.StudyRepository
+import com.ka17aan.youstudy.ui.components.SaasCard
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 
 @Composable
 fun AboutScreen() {
     val context = LocalContext.current
     val colors = LocalStudyColors.current
+    val rankInfo = StudyRepository.getXpRankInfo()
 
     Column(
         modifier = Modifier
@@ -37,26 +40,31 @@ fun AboutScreen() {
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        ElevatedCard(
-            colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        SaasCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Image(painter = painterResource(id = R.drawable.ic_you_study_logo), contentDescription = "You Study Logo", modifier = Modifier.size(92.dp))
+                Image(
+                    painter = painterResource(id = R.drawable.ic_you_study_logo),
+                    contentDescription = "ApexStudy Logo",
+                    modifier = Modifier.size(88.dp)
+                )
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("You Study", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                Text("ApexStudy", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(shape = RoundedCornerShape(20.dp), color = colors.elevated) {
-                    Text("Ka17aan Apps  •  v6.0", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp))
+                    Text(
+                        "Ka17aan Apps  •  v7.0 Pro",
+                        color = colors.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Class 9–12 CBSE & Bihar Board syllabus, Board-format PDF tests, YouTube playlist tracker, aur distraction-free focus.",
+                    text = "Next-generation CBSE & Bihar Board study workspace: deep focus shield, studio DSP audio, distraction-free YouTube lectures, spaced-repetition flashcards, and board PDF test engine.",
                     fontSize = 12.sp,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
@@ -65,30 +73,53 @@ fun AboutScreen() {
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        SaasCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("SCHOLAR PROFILE", fontSize = 10.sp, letterSpacing = 1.sp, color = colors.textSecondary, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text("Level ${rankInfo.level} • ${rankInfo.rankTitle}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                }
+                Surface(shape = RoundedCornerShape(12.dp), color = colors.primary.copy(alpha = 0.12f)) {
+                    Text(
+                        "${StudyRepository.focusXp} XP",
+                        color = colors.primary,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            FeatureTile(R.drawable.ic_nav_syllabus, "CBSE & BSEB", "Class 9, 10, 11, 12", Modifier.weight(1f))
-            FeatureTile(R.drawable.ic_pdf_doc, "Board Tests", "PDF Export & Score", Modifier.weight(1f))
+            FeatureTile(R.drawable.ic_nav_syllabus, "CBSE & BSEB", "Class 10 & 12", Modifier.weight(1f))
+            FeatureTile(R.drawable.ic_pdf_doc, "Board Tests", "PDF + Answer Key", Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            FeatureTile(R.drawable.ic_nav_watch, "Study Playlists", "Notes & Screenshots", Modifier.weight(1f))
-            FeatureTile(R.drawable.ic_nav_recall, "Formula Vault", "Class 12 Special", Modifier.weight(1f))
+            FeatureTile(R.drawable.ic_nav_watch, "Study Player", "Speed & Notes", Modifier.weight(1f))
+            FeatureTile(R.drawable.ic_nav_recall, "Recall Suite", "Formulas & Cards", Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        ElevatedCard(
-            colors = CardDefaults.elevatedCardColors(containerColor = colors.card),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
-            shape = RoundedCornerShape(22.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        SaasCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+            Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(colors = listOf(colors.primary, colors.accent)))
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(colors = listOf(colors.primary, colors.accent)))
                 ) {
                     Text("KK", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 }
@@ -124,9 +155,9 @@ fun AboutScreen() {
 @Composable
 private fun FeatureTile(iconRes: Int, title: String, sub: String, modifier: Modifier = Modifier) {
     val colors = LocalStudyColors.current
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = colors.card), shape = RoundedCornerShape(16.dp), modifier = modifier) {
+    SaasCard(modifier = modifier, cornerRadius = 16.dp) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Icon(painter = painterResource(id = iconRes), contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
+            Icon(painter = painterResource(id = iconRes), contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
             Spacer(modifier = Modifier.height(8.dp))
             Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colors.textPrimary)
             Text(sub, fontSize = 11.sp, color = colors.textSecondary)

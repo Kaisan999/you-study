@@ -1,6 +1,7 @@
 package com.ka17aan.youstudy.data
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -32,7 +33,8 @@ data class FlashcardItem(
     val front: String,
     val back: String,
     val subject: String,
-    val targetClass: String
+    val targetClass: String,
+    val masteryLevel: Int = 0 // 0=New, 1=Learning, 2=Mastered
 )
 
 data class PlaylistVideo(
@@ -87,6 +89,13 @@ data class TestResultRecord(
     val totalMarks: Int
 )
 
+data class XpRankInfo(
+    val rankTitle: String,
+    val level: Int,
+    val progressToNext: Float,
+    val nextLevelXp: Int
+)
+
 object StudyRepository {
     var isDarkTheme by mutableStateOf(false)
     var hasCompletedOnboarding by mutableStateOf(false)
@@ -111,13 +120,17 @@ object StudyRepository {
     var sessionEndTimeMillis by mutableLongStateOf(0L)
 
     var streakDays by mutableIntStateOf(0)
+    var lastStudyDateIso by mutableStateOf("")
     var focusXp by mutableIntStateOf(0)
     var todayMinutesStudied by mutableIntStateOf(0)
     var dailyGoalMinutes by mutableIntStateOf(120)
     var pickupsBlocked by mutableIntStateOf(0)
+    var activeFocusSubject by mutableStateOf("Physics")
 
     var selectedSound by mutableStateOf("Silent")
     var isAudioPlaying by mutableStateOf(false)
+    var audioVolume by mutableFloatStateOf(0.7f)
+    var syncAudioWithTimer by mutableStateOf(true)
 
     var lastWatchedVideoTitle by mutableStateOf("")
     var lastYouTubeAppVideoTitle by mutableStateOf("")
@@ -132,6 +145,7 @@ object StudyRepository {
     val watchHistory = mutableStateListOf<WatchHistoryItem>()
     val playlistTargets = mutableStateListOf<PlaylistTarget>()
     val videoProgressMap = mutableStateMapOf<String, Int>()
+    val subjectMinutes = mutableStateMapOf<String, Int>()
     val videoNotes = mutableStateListOf<VideoNoteTag>()
     val videoScreenshots = mutableStateListOf<VideoScreenshot>()
     val testResults = mutableStateListOf<TestResultRecord>()
@@ -165,4 +179,27 @@ object StudyRepository {
         elapsedSeconds = 0
         sessionEndTimeMillis = 0L
     }
+
+    fun getXpRankInfo(): XpRankInfo {
+        val xp = focusXp.coerceAtLeast(0)
+        val level = (xp / 150) + 1
+        val currentLevelBase = (level - 1) * 150
+        val nextLevelXp = level * 150
+        val progress = ((xp - currentLevelBase).toFloat() / 150f).coerceIn(0f, 1f)
+        val rank = when {
+            level >= 20 -> "Grandmaster Scholar"
+            level >= 12 -> "Board Topper"
+            level >= 7 -> "Deep Thinker"
+            level >= 3 -> "Focused Learner"
+            else -> "Apprentice"
+        }
+        return XpRankInfo(rank, level, progress, nextLevelXp)
+    }
+
+    fun availableSubjectsForClass(): List<String> =
+        if (selectedClass == "Class 10") {
+            listOf("Mathematics", "Science", "Social Science", "English", "Hindi")
+        } else {
+            listOf("Physics", "Chemistry", "Mathematics", "Biology", "English")
+        }
 }

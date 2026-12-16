@@ -3,25 +3,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Outer SaaS Squircle Emblem -->
     <path
-        android:fillColor="#243447"
-        android:pathData="M54,12 A42,42 0 1,1 53.99,12 Z" />
+        android:fillColor="#0F172A"
+        android:pathData="M54,10 C80,10 98,28 98,54 C98,80 80,98 54,98 C28,98 10,80 10,54 C10,28 28,10 54,10 Z" />
+    <!-- Subtle Inner Ring -->
     <path
-        android:fillColor="#FAF8F3"
-        android:pathData="M26,40 C35,36 45,38 52,44 L52,74 C45,68 35,67 26,70 Z" />
+        android:fillColor="#1E293B"
+        android:pathData="M54,16 C76,16 92,32 92,54 C92,76 76,92 54,92 C32,92 16,76 16,54 C16,32 32,16 54,16 Z" />
+    <!-- Geometric Apex Prism / Open Book Wings -->
     <path
-        android:fillColor="#E3EAE6"
-        android:pathData="M82,40 C73,36 63,38 56,44 L56,74 C63,68 73,67 82,70 Z" />
+        android:fillColor="#38BDF8"
+        android:pathData="M28,68 L52,32 L52,58 L37,72 Z" />
     <path
-        android:fillColor="#C5CDD6"
-        android:pathData="M32,49 L47,51 L47,53.5 L32,51.5 Z M32,57 L47,59 L47,61.5 L32,59.5 Z" />
+        android:fillColor="#10B981"
+        android:pathData="M80,68 L56,32 L56,58 L71,72 Z" />
+    <!-- Center Focus Spark -->
     <path
-        android:fillColor="#B2C2BA"
-        android:pathData="M61,51 L76,49 L76,51.5 L61,53.5 Z M61,59 L76,57 L76,59.5 L61,61.5 Z" />
+        android:fillColor="#F8FAFC"
+        android:pathData="M54,24 L59,36 L54,44 L49,36 Z" />
+    <!-- Base Horizon Bar -->
     <path
-        android:fillColor="#B88655"
-        android:pathData="M52.5,43 L55.5,43 L55.5,76 L52.5,76 Z" />
-    <path
-        android:fillColor="#C99663"
-        android:pathData="M62,38 L68,38 L68,54 L65,50 L62,54 Z" />
+        android:fillColor="#6366F1"
+        android:pathData="M34,76 L74,76 C76,76 77,78 75,80 L33,80 C31,78 32,76 34,76 Z" />
 </vector>

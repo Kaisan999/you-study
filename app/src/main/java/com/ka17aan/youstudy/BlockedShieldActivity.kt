@@ -61,29 +61,27 @@ class BlockedShieldActivity : ComponentActivity() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0E0F12))
+                    .background(Color(0xFF0B0F19))
                     .padding(horizontal = 24.dp, vertical = 32.dp)
             ) {
-                // Top Brand Header
                 Row(
                     modifier = Modifier.align(Alignment.TopCenter),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_you_study_logo),
-                        contentDescription = "You Study",
-                        modifier = Modifier.size(22.dp)
+                        contentDescription = "ApexStudy",
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "You Study",
+                        text = "ApexStudy Shield",
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                // Center Blocked App Icon + Badge + Message
                 Column(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -100,7 +98,7 @@ class BlockedShieldActivity : ComponentActivity() {
                         } else {
                             Surface(
                                 shape = CircleShape,
-                                color = Color(0xFF1E222A),
+                                color = Color(0xFF1B2438),
                                 modifier = Modifier.size(76.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -114,14 +112,14 @@ class BlockedShieldActivity : ComponentActivity() {
                         }
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFE67E22),
+                            color = Color(0xFFEF4444),
                             modifier = Modifier.size(26.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Block,
                                     contentDescription = "Blocked",
-                                    tint = Color(0xFF0E0F12),
+                                    tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -131,7 +129,7 @@ class BlockedShieldActivity : ComponentActivity() {
                     Spacer(modifier = Modifier.height(22.dp))
 
                     Text(
-                        text = "$blockedAppName is blocked\nduring focus",
+                        text = "$blockedAppName is blocked\nduring deep focus",
                         color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
@@ -141,20 +139,26 @@ class BlockedShieldActivity : ComponentActivity() {
 
                     if (StudyRepository.isSessionActive) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Focus session active • $timeStr left",
-                            color = Color(0xFF9AA3B2),
-                            fontSize = 13.sp
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFF131A2A)
+                        ) {
+                            Text(
+                                text = "${StudyRepository.activeFocusSubject} • $timeStr remaining",
+                                color = Color(0xFF38BDF8),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
 
-                // Bottom Stay in Focus Pill Button
                 Button(
                     onClick = { returnToFocus() },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF0E0F12)
+                        containerColor = Color(0xFF4F46E5),
+                        contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(32.dp),
                     modifier = Modifier
@@ -163,7 +167,7 @@ class BlockedShieldActivity : ComponentActivity() {
                         .height(54.dp)
                 ) {
                     Text(
-                        text = "Stay in Focus",
+                        text = "Return to Focus Session",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )

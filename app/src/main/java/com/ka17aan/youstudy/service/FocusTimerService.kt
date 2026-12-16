@@ -1,5 +1,4 @@
 package com.ka17aan.youstudy.service
-import java.util.Locale
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -21,6 +20,7 @@ import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.data.TimerMode
 import kotlinx.coroutines.*
 import java.util.Calendar
+import java.util.Locale
 
 class FocusTimerService : Service() {
 
@@ -28,7 +28,7 @@ class FocusTimerService : Service() {
     private var timerJob: Job? = null
 
     companion object {
-        const val CHANNEL_ID = "you_study_focus_channel"
+        const val CHANNEL_ID = "apex_study_focus_channel"
         const val NOTIF_ID = 1001
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
@@ -68,8 +68,11 @@ class FocusTimerService : Service() {
             ACTION_STOP -> {
                 timerJob?.cancel()
                 StudyRepository.isSessionActive = false
-                AmbientAudioEngine.stop()
-                StudyRepository.isAudioPlaying = false
+                if (StudyRepository.syncAudioWithTimer) {
+                    AmbientAudioEngine.stop()
+                    StudyRepository.isAudioPlaying = false
+                }
+                StudyPrefs.saveStats(applicationContext)
                 try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
                 stopSelf()
             }
@@ -79,6 +82,11 @@ class FocusTimerService : Service() {
                     StudyRepository.sessionEndTimeMillis =
                         System.currentTimeMillis() + (StudyRepository.remainingSeconds * 1000L)
                 }
+                if (StudyRepository.syncAudioWithTimer && StudyRepository.selectedSound != "Silent" && !StudyRepository.isAudioPlaying) {
+                    AmbientAudioEngine.start(StudyRepository.selectedSound, StudyRepository.audioVolume)
+                    StudyRepository.isAudioPlaying = true
+                }
+                StudyPrefs.saveStats(applicationContext)
                 try {
                     val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -101,26 +109,29 @@ class FocusTimerService : Service() {
                     if (StudyRepository.elapsedSeconds % 60 == 0) addStudiedMinute()
                     val m = StudyRepository.elapsedSeconds / 60
                     val s = StudyRepository.elapsedSeconds % 60
-                    updateNotification(String.format("Stopwatch: %02d:%02d", m, s))
+                    updateNotification(String.format(Locale.US, "Stopwatch (%s): %02d:%02d", StudyRepository.activeFocusSubject, m, s))
                 } else {
                     val leftMs = (StudyRepository.sessionEndTimeMillis - System.currentTimeMillis()).coerceAtLeast(0L)
                     val leftSec = (leftMs / 1000L).toInt()
                     StudyRepository.remainingSeconds = leftSec
                     val m = leftSec / 60
                     val s = leftSec % 60
-                    updateNotification(String.format("Deep Focus: %02d:%02d left", m, s))
+                    updateNotification(String.format(Locale.US, "%s • %02d:%02d left", StudyRepository.activeFocusSubject, m, s))
 
                     if (leftSec <= 0) {
                         StudyRepository.isSessionActive = false
                         StudyRepository.sessionEndTimeMillis = 0L
                         val completedMins = StudyRepository.selectedMinutes
-                        StudyRepository.todayMinutesStudied += completedMins
-                        StudyRepository.focusXp += completedMins * 2
-                        if (StudyRepository.streakDays == 0) StudyRepository.streakDays = 1
                         updateTodayWeeklyChart(completedMins)
-                        StudyPrefs.saveStats(applicationContext)
-                        AmbientAudioEngine.stop()
-                        StudyRepository.isAudioPlaying = false
+                        StudyPrefs.recordStudyCompletion(
+                            applicationContext,
+                            completedMins,
+                            StudyRepository.activeFocusSubject
+                        )
+                        if (StudyRepository.syncAudioWithTimer) {
+                            AmbientAudioEngine.stop()
+                            StudyRepository.isAudioPlaying = false
+                        }
                         updateNotification("Session Complete! +${completedMins * 2} XP earned")
                         try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
                         stopSelf()
@@ -132,11 +143,8 @@ class FocusTimerService : Service() {
     }
 
     private fun addStudiedMinute() {
-        StudyRepository.todayMinutesStudied += 1
-        StudyRepository.focusXp += 2
-        if (StudyRepository.streakDays == 0) StudyRepository.streakDays = 1
         updateTodayWeeklyChart(1)
-        StudyPrefs.saveStats(applicationContext)
+        StudyPrefs.recordStudyCompletion(applicationContext, 1, StudyRepository.activeFocusSubject)
     }
 
     private fun updateTodayWeeklyChart(minsToAdd: Int) {
@@ -156,7 +164,7 @@ class FocusTimerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("You Study • ${StudyRepository.selectedClass} (${StudyRepository.selectedBoard})")
+            .setContentTitle("ApexStudy • ${StudyRepository.selectedClass} (${StudyRepository.selectedBoard})")
             .setContentText(content)
             .setSmallIcon(R.drawable.ic_you_study_logo)
             .setOngoing(StudyRepository.isSessionActive)
@@ -174,7 +182,7 @@ class FocusTimerService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "You Study Focus Timer", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "ApexStudy Focus Timer", NotificationManager.IMPORTANCE_LOW)
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
         }
@@ -185,5 +193,4 @@ class FocusTimerService : Service() {
         scope.cancel()
         super.onDestroy()
     }
-
 }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -25,13 +26,13 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val colors = LocalStudyColors.current
-    val bookScale = remember { Animatable(0.76f) }
-    val bookTilt = remember { Animatable(-10f) }
+    val logoScale = remember { Animatable(0.76f) }
+    val logoAlpha = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        bookScale.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-        bookTilt.animateTo(0f, animationSpec = tween(320, easing = FastOutSlowInEasing))
-        delay(350L)
+        logoAlpha.animateTo(1f, animationSpec = tween(260))
+        logoScale.animateTo(1f, animationSpec = tween(380, easing = FastOutSlowInEasing))
+        delay(300L)
         onFinished()
     }
 
@@ -43,29 +44,39 @@ fun SplashScreen(onFinished: () -> Unit) {
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.align(Alignment.Center)
+            modifier = Modifier
+                .align(Alignment.Center)
+                .alpha(logoAlpha.value)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_you_study_logo),
-                contentDescription = "You Study Book Logo",
+                contentDescription = "ApexStudy Logo",
                 modifier = Modifier
-                    .size(112.dp)
-                    .scale(bookScale.value)
-                    .graphicsLayer { rotationX = bookTilt.value }
+                    .size(108.dp)
+                    .scale(logoScale.value)
+                    .graphicsLayer { shadowElevation = 12f }
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "You Study",
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary
+                text = "ApexStudy",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.textPrimary,
+                letterSpacing = (-0.5).sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Deep Focus & Board Mastery",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.accent
             )
         }
 
         Text(
             text = "Developed by Ka17aan Apps",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             color = colors.textSecondary,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Handler
@@ -58,14 +59,22 @@ import java.util.Date
 import java.util.Locale
 
 class PlayerBridge(
-    private val onProgressUpdate: (Int) -> Unit
+    private val onProgressUpdate: (Int, Int) -> Unit,
+    private val onPlayerError: (Int) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
-    fun onProgress(percent: Int) {
+    fun onProgress(percent: Int, currentSec: Int) {
         mainHandler.post {
-            onProgressUpdate(percent.coerceIn(0, 100))
+            onProgressUpdate(percent.coerceIn(0, 100), currentSec.coerceAtLeast(0))
+        }
+    }
+
+    @JavascriptInterface
+    fun onError(code: Int) {
+        mainHandler.post {
+            onPlayerError(code)
         }
     }
 }
@@ -90,8 +99,20 @@ fun YouTubePlaylistScreen() {
 
     var activeSubTab by remember { mutableIntStateOf(0) } // 0=Search, 1=Incomplete/Unwatched, 2=Watched, 3=History, 4=Notes
     var playingVideo by remember { mutableStateOf<PlaylistVideo?>(null) }
+    val currentPlayingVideo by rememberUpdatedState(playingVideo)
     var isLandscapeMode by remember { mutableStateOf(false) }
     var lastLoadedVideoId by remember { mutableStateOf("") }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var currentVideoSeconds by remember { mutableIntStateOf(0) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var embedErrorCode by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try { webViewRef?.destroy() } catch (_: Exception) {}
+            webViewRef = null
+        }
+    }
 
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteTargetVideo by remember { mutableStateOf<PlaylistVideo?>(null) }
@@ -110,6 +131,7 @@ fun YouTubePlaylistScreen() {
     var targetDateInput by remember { mutableStateOf("") }
 
     fun openVideoAndRecordHistory(video: PlaylistVideo) {
+        embedErrorCode = 0
         playingVideo = video
         StudyRepository.lastWatchedVideoTitle = video.title
         if (!StudyRepository.videoProgressMap.containsKey(video.videoId)) {
@@ -367,6 +389,8 @@ fun YouTubePlaylistScreen() {
                         IconButton(onClick = {
                             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             isLandscapeMode = false
+                            try { webViewRef?.destroy() } catch (_: Exception) {}
+                            webViewRef = null
                             playingVideo = null
                         }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.textSecondary)
@@ -389,17 +413,28 @@ fun YouTubePlaylistScreen() {
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.mediaPlaybackRequiresUserGesture = false
-                                addJavascriptInterface(PlayerBridge { pct ->
-                                    val prev = StudyRepository.videoProgressMap[vid.videoId] ?: 0
-                                    if (pct > prev) {
-                                        StudyRepository.videoProgressMap[vid.videoId] = pct
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    settings.safeBrowsingEnabled = true
+                                }
+                                webViewRef = this
+                                addJavascriptInterface(PlayerBridge(
+                                    onProgressUpdate = { pct, sec ->
+                                        currentVideoSeconds = sec
+                                        val activeId = currentPlayingVideo?.videoId ?: return@PlayerBridge
+                                        val prev = StudyRepository.videoProgressMap[activeId] ?: 0
+                                        if (pct > prev) {
+                                            StudyRepository.videoProgressMap[activeId] = pct
+                                        }
+                                        if (pct >= 80 && !StudyRepository.watchedVideoIds.contains(activeId)) {
+                                            StudyRepository.watchedVideoIds.add(activeId)
+                                            StudyRepository.focusXp += 25
+                                            StudyPrefs.saveStats(ctx)
+                                        }
+                                    },
+                                    onPlayerError = { code ->
+                                        embedErrorCode = code
                                     }
-                                    if (pct >= 80 && !StudyRepository.watchedVideoIds.contains(vid.videoId)) {
-                                        StudyRepository.watchedVideoIds.add(vid.videoId)
-                                        StudyRepository.focusXp += 25
-                                        StudyPrefs.saveStats(ctx)
-                                    }
-                                }, "AndroidBridge")
+                                ), "AndroidBridge")
 
                                 var customViewDialog: Dialog? = null
                                 var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -434,7 +469,7 @@ fun YouTubePlaylistScreen() {
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                                         val host = request?.url?.host?.lowercase() ?: return true
-                                        val allowed = host.endsWith("youtube.com") || host.endsWith("youtu.be") || host.endsWith("googlevideo.com") || host.endsWith("ytimg.com")
+                                        val allowed = host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host.endsWith("youtu.be") || host.endsWith("googlevideo.com") || host.endsWith("ytimg.com") || host.endsWith("gstatic.com")
                                         return !allowed
                                     }
                                 }
@@ -450,6 +485,60 @@ fun YouTubePlaylistScreen() {
                         },
                         modifier = Modifier.fillMaxWidth().height(220.dp)
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (embedErrorCode != 0) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.danger.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clickable {
+                                    val url = "https://www.youtube.com/watch?v=${vid.videoId}"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                        ) {
+                            Text(
+                                text = "Creator disabled in-app embed (Error $embedErrorCode). Tap here to watch on YouTube.",
+                                color = colors.danger,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Speed:", fontSize = 11.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
+                        listOf(1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
+                            val activeSpd = playbackSpeed == spd
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (activeSpd) colors.primary else colors.elevated,
+                                modifier = Modifier.clickable {
+                                    playbackSpeed = spd
+                                    webViewRef?.evaluateJavascript(
+                                        "if(player&&player.setPlaybackRate){player.setPlaybackRate($spd);}",
+                                        null
+                                    )
+                                }
+                            ) {
+                                Text(
+                                    text = "${spd}x",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (activeSpd) Color.White else colors.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -517,6 +606,9 @@ fun YouTubePlaylistScreen() {
                         FilledTonalButton(
                             onClick = {
                                 noteTargetVideo = vid
+                                val m = currentVideoSeconds / 60
+                                val s = currentVideoSeconds % 60
+                                noteTimestamp = String.format(Locale.US, "%02d:%02d", m, s)
                                 showNoteDialog = true
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -898,7 +990,7 @@ private fun buildCleanEmbedHtml(rawVideoId: String): String {
         "<body><div id='player'></div><script src='https://www.youtube.com/iframe_api'></script>" +
         "<script>var player;function onYouTubeIframeAPIReady(){player=new YT.Player('player',{width:'100%',height:'100%',videoId:'" +
         videoId +
-        "',playerVars:{'rel':0,'modestbranding':1,'iv_load_policy':3,'playsinline':1},events:{'onReady':function(){setInterval(function(){if(player&&player.getDuration){var dur=player.getDuration();var cur=player.getCurrentTime();if(dur>0){var pct=Math.round((cur/dur)*100);if(window.AndroidBridge){window.AndroidBridge.onProgress(pct);}}}},2000);}}});}</script>" +
+        "',playerVars:{'rel':0,'modestbranding':1,'iv_load_policy':3,'playsinline':1,'enablejsapi':1,'origin':'https://www.youtube.com'},events:{'onReady':function(){setInterval(function(){if(player&&player.getDuration){var dur=player.getDuration();var cur=player.getCurrentTime();if(dur>0){var pct=Math.round((cur/dur)*100);if(window.AndroidBridge){window.AndroidBridge.onProgress(pct, Math.floor(cur));}}}},2000);},'onError':function(e){if(window.AndroidBridge&&window.AndroidBridge.onError){window.AndroidBridge.onError(e.data||150);}}}});}</script>" +
         "</body></html>"
 }
 
@@ -952,7 +1044,11 @@ private suspend fun searchYouTubeVideos(query: String, hideShorts: Boolean): Lis
             setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
             setRequestProperty("Accept-Language", "en-US,en;q=0.9")
         }
-        val html = conn.inputStream.bufferedReader().readText()
+        val html = try {
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
         val marker = "var ytInitialData = "
         val start = html.indexOf(marker)
         if (start >= 0) {
@@ -1008,12 +1104,17 @@ private suspend fun searchYouTubeVideos(query: String, hideShorts: Boolean): Lis
 
 private suspend fun fetchYouTubePlaylistFeed(playlistId: String): List<PlaylistVideo> = withContext(Dispatchers.IO) {
     val result = mutableListOf<PlaylistVideo>()
+    if (!Regex("^[A-Za-z0-9_-]+$").matches(playlistId)) return@withContext result
     try {
         val url = URL("https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId")
         val conn = url.openConnection() as HttpURLConnection
         conn.connectTimeout = 8000
         conn.readTimeout = 8000
-        val xml = conn.inputStream.bufferedReader().readText()
+        val xml = try {
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
 
         val factory = XmlPullParserFactory.newInstance()
         val parser = factory.newPullParser()

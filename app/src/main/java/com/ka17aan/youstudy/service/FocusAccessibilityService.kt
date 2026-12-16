@@ -17,6 +17,7 @@ import com.ka17aan.youstudy.data.StudyRepository
 class FocusAccessibilityService : AccessibilityService() {
 
     private var lastRedirectTime = 0L
+    private var lastPrefsSaveTime = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
@@ -38,14 +39,15 @@ class FocusAccessibilityService : AccessibilityService() {
         if (!StudyRepository.isSessionActive) return
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
 
-        var blockedPkg: String? = StudyRepository.blockedApps.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
+        val blockedSnapshot = StudyRepository.blockedApps.toList()
+        var blockedPkg: String? = blockedSnapshot.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
 
         if (blockedPkg == null) {
             for (win in windows) {
                 val root = win.root ?: continue
                 val winPkg = root.packageName?.toString() ?: continue
                 if (winPkg == packageName) continue
-                val match = StudyRepository.blockedApps.firstOrNull { it.packageName == winPkg && it.isBlocked }
+                val match = blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
                 if (match != null) {
                     blockedPkg = match.packageName
                     break
@@ -64,10 +66,13 @@ class FocusAccessibilityService : AccessibilityService() {
 
         if (blockedPkg != null) {
             val now = System.currentTimeMillis()
-            if (now - lastRedirectTime > 250L) {
+            if (now - lastRedirectTime > 350L) {
                 lastRedirectTime = now
                 StudyRepository.pickupsBlocked++
-                StudyPrefs.saveStats(applicationContext)
+                if (now - lastPrefsSaveTime > 2000L) {
+                    lastPrefsSaveTime = now
+                    StudyPrefs.saveStats(applicationContext)
+                }
 
                 flashInstantOverlayCover()
 
@@ -75,7 +80,7 @@ class FocusAccessibilityService : AccessibilityService() {
                     val info = packageManager.getApplicationInfo(blockedPkg, 0)
                     packageManager.getApplicationLabel(info).toString()
                 } catch (_: Exception) {
-                    StudyRepository.blockedApps.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
+                    blockedSnapshot.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
                 }
 
                 performGlobalAction(GLOBAL_ACTION_BACK)
@@ -98,7 +103,7 @@ class FocusAccessibilityService : AccessibilityService() {
         if (!Settings.canDrawOverlays(this)) return
         try {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            val blackView = View(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#0E0F12")) }
+            val blackView = View(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#0B0F19")) }
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -109,7 +114,7 @@ class FocusAccessibilityService : AccessibilityService() {
             wm.addView(blackView, params)
             mainHandler.postDelayed({
                 try { wm.removeView(blackView) } catch (_: Exception) {}
-            }, 350L)
+            }, 320L)
         } catch (_: Exception) {}
     }
 

@@ -10,7 +10,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.TipsAndUpdates
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import java.util.Locale
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
@@ -112,7 +130,76 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     ) { innerPadding ->
-                        Box(modifier = Modifier.padding(innerPadding)) {
+                        var showPromoBanner by remember { mutableStateOf(true) }
+                        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                            if (StudyRepository.isSessionActive && currentTab != NavTab.FOCUS) {
+                                val rem = StudyRepository.remainingSeconds
+                                val bannerTime = if (StudyRepository.timerMode == com.ka17aan.youstudy.data.TimerMode.STOPWATCH) {
+                                    String.format(Locale.US, "%02d:%02d", StudyRepository.elapsedSeconds / 60, StudyRepository.elapsedSeconds % 60)
+                                } else {
+                                    String.format(Locale.US, "%02d:%02d left", rem / 60, rem % 60)
+                                }
+                                Surface(
+                                    color = colors.primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showBlockerPage = false
+                                            currentTab = NavTab.FOCUS
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Focus Active • ${StudyRepository.activeFocusSubject} • $bannerTime",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text("Open", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            } else if (showPromoBanner && !StudyRepository.isSessionActive) {
+                                val remGoal = (StudyRepository.dailyGoalMinutes - StudyRepository.todayMinutesStudied).coerceAtLeast(0)
+                                Surface(
+                                    color = colors.elevated,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Rounded.TipsAndUpdates, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = if (remGoal > 0) "Daily Goal: $remGoal min left • ${StudyRepository.selectedClass} (${StudyRepository.selectedBoard})"
+                                                else "Daily Goal Complete! ${StudyRepository.streakDays}d Streak active",
+                                                color = colors.textPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Dismiss Banner",
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable { showPromoBanner = false }
+                                        )
+                                    }
+                                }
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
                             if (showBlockerPage) {
                                 BlockerScreen(
                                     onOpenSetup = { showSetupDialog = true },
@@ -135,6 +222,7 @@ class MainActivity : ComponentActivity() {
                                         NavTab.ABOUT -> AboutScreen()
                                     }
                                 }
+                            }
                             }
                         }
                     }

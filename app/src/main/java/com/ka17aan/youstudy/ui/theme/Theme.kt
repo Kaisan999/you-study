@@ -12,39 +12,45 @@ data class StudyColors(
     val bg: Color,
     val card: Color,
     val elevated: Color,
+    val border: Color,
     val subtleDivider: Color,
     val primary: Color,
     val accent: Color,
     val success: Color,
+    val warning: Color,
     val danger: Color,
     val textPrimary: Color,
     val textSecondary: Color
 )
 
 val LightStudyColors = StudyColors(
-    bg = Color(0xFFF7F5F1),
+    bg = Color(0xFFF8FAFC),
     card = Color(0xFFFFFFFF),
-    elevated = Color(0xFFEEEAE1),
-    subtleDivider = Color(0xFFE3DFD5),
-    primary = Color(0xFF2B4560),
-    accent = Color(0xFFA87648),
-    success = Color(0xFF3A7559),
-    danger = Color(0xFFB35358),
-    textPrimary = Color(0xFF181C24),
-    textSecondary = Color(0xFF5D6575)
+    elevated = Color(0xFFF1F5F9),
+    border = Color(0xFFE2E8F0),
+    subtleDivider = Color(0xFFE2E8F0),
+    primary = Color(0xFF4F46E5),
+    accent = Color(0xFF0EA5E9),
+    success = Color(0xFF10B981),
+    warning = Color(0xFFF59E0B),
+    danger = Color(0xFFEF4444),
+    textPrimary = Color(0xFF0F172A),
+    textSecondary = Color(0xFF64748B)
 )
 
 val DarkStudyColors = StudyColors(
-    bg = Color(0xFF13161C),
-    card = Color(0xFF1C2029),
-    elevated = Color(0xFF252B37),
-    subtleDivider = Color(0xFF2E3544),
-    primary = Color(0xFF5B779C),
-    accent = Color(0xFFC99A6B),
-    success = Color(0xFF639A7E),
-    danger = Color(0xFFC47276),
-    textPrimary = Color(0xFFF2EFE9),
-    textSecondary = Color(0xFF9BA3B4)
+    bg = Color(0xFF0B0F19),
+    card = Color(0xFF131A2A),
+    elevated = Color(0xFF1B2438),
+    border = Color(0xFF25314B),
+    subtleDivider = Color(0xFF25314B),
+    primary = Color(0xFF818CF8),
+    accent = Color(0xFF38BDF8),
+    success = Color(0xFF34D399),
+    warning = Color(0xFFFBBF24),
+    danger = Color(0xFFF87171),
+    textPrimary = Color(0xFFF8FAFC),
+    textSecondary = Color(0xFF94A3B8)
 )
 
 val LocalStudyColors = staticCompositionLocalOf { LightStudyColors }
@@ -62,6 +68,7 @@ fun YouStudyTheme(
             tertiary = colors.success,
             background = colors.bg,
             surface = colors.card,
+            surfaceVariant = colors.elevated,
             onPrimary = Color.White,
             onBackground = colors.textPrimary,
             onSurface = colors.textPrimary,
@@ -74,6 +81,7 @@ fun YouStudyTheme(
             tertiary = colors.success,
             background = colors.bg,
             surface = colors.card,
+            surfaceVariant = colors.elevated,
             onPrimary = Color.White,
             onBackground = colors.textPrimary,
             onSurface = colors.textPrimary,

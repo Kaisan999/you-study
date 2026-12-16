@@ -35,7 +35,7 @@ class StudyReminderReceiver : BroadcastReceiver() {
         val remaining = (goal - studied).coerceAtLeast(0)
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "you_study_reminder_channel"
+        val channelId = "apex_study_reminder_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(channelId, "Daily Target Reminders", NotificationManager.IMPORTANCE_HIGH)
             nm.createNotificationChannel(ch)
@@ -49,10 +49,10 @@ class StudyReminderReceiver : BroadcastReceiver() {
 
         val notif = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_you_study_logo)
-            .setContentTitle("You Study • Daily Target Pending!")
+            .setContentTitle("ApexStudy • Daily Focus Target Pending")
             .setContentText(
                 buildString {
-                    append("Aaj ka goal poora karne ke liye $remaining min baaki hain.")
+                    append("$remaining min remaining to complete today's study goal.")
                     val pSummary = StudyPrefs.getPlaylistTargetSummary(context)
                     if (pSummary.isNotBlank()) append(" • $pSummary")
                 }
