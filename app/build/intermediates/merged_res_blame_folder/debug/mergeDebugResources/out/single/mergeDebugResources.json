@@ -1,0 +1,66 @@
+[
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_instagram_brand.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_instagram_brand.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_brain_spark.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_brain_spark.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_you_study_logo.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_you_study_logo.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_nav_about.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_nav_about.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_screenshot_scan.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_screenshot_scan.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_pdf_doc.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_pdf_doc.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_nav_watch.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_nav_watch.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_nav_focus.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_nav_focus.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_focus_shield.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_focus_shield.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_nav_syllabus.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_nav_syllabus.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/mipmap-anydpi-v26/ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_note_tag.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_note_tag.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_nav_recall.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_nav_recall.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/xml_accessibility_service_config.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/xml/accessibility_service_config.xml"
+    },
+    {
+        "merged": "com.ka17aan.youstudy.app-debug-41:/drawable_ic_theme_minimal.xml.flat",
+        "source": "com.ka17aan.youstudy.app-main-43:/drawable/ic_theme_minimal.xml"
+    }
+]

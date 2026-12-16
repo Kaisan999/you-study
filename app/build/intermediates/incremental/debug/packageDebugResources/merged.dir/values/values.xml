@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#F7F5F1</color>
+    <string name="accessibility_service_description">Blocks distracting apps, Instagram Reels, YouTube Shorts, and floating mini-players while your You Study focus session is active.</string>
+    <string name="accessibility_service_label">You Study Focus &amp; Reels Blocker</string>
+    <string name="app_name">You Study</string>
+    <style name="Theme.YouStudy" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#F7F5F1</item>
+        <item name="android:navigationBarColor">#F7F5F1</item>
+    </style>
+</resources>

@@ -131,8 +131,7 @@ class BlockedShieldActivity : ComponentActivity() {
                     Spacer(modifier = Modifier.height(22.dp))
 
                     Text(
-                        text = "$blockedAppName is blocked
-during focus",
+                        text = "$blockedAppName is blocked\nduring focus",
                         color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
