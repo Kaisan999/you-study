@@ -61,8 +61,7 @@
             android:name=".BlockedShieldActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:noHistory="true"
+            android:launchMode="singleTask"
             android:supportsPictureInPicture="false"
             android:theme="@style/Theme.YouStudy" />
 
