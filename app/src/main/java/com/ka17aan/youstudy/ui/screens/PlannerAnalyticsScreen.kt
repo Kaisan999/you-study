@@ -76,7 +76,7 @@ fun PlannerAnalyticsScreen() {
             confirmButton = {
                 TextButton(onClick = {
                     val trimmed = examDateInput.trim()
-                    if (Regex("^\d{4}-\d{2}-\d{2}$").matches(trimmed)) {
+                    if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
                         StudyRepository.examDateIso = trimmed
                         StudyPrefs.saveStats(context)
                         FeedbackHelper.tick(context)
