@@ -74,6 +74,26 @@ object StudyPrefs {
         StudyRepository.selectedBoard = p.getString("selected_board", "CBSE") ?: "CBSE"
         StudyRepository.streakDays = p.getInt("streak_days", 0)
         StudyRepository.lastStudyDateIso = p.getString("last_study_date_iso", "") ?: ""
+        StudyRepository.streakFreezesLeft = p.getInt("streak_freezes_left", 2).coerceIn(0, 5)
+        StudyRepository.blockYouTubeShorts = p.getBoolean("block_yt_shorts", true)
+        StudyRepository.blockInstagramReels = p.getBoolean("block_ig_reels", true)
+        StudyRepository.blockSnapchatSpotlight = p.getBoolean("block_snap_spotlight", true)
+        StudyRepository.blockFacebookReels = p.getBoolean("block_fb_reels", true)
+        val rawLimits = p.getString("app_daily_limits_json", "") ?: ""
+        StudyRepository.appDailyLimitsMinutes.clear()
+        if (rawLimits.trimStart().startsWith("{")) {
+            try {
+                val obj = JSONObject(rawLimits)
+                obj.keys().forEach { k -> StudyRepository.appDailyLimitsMinutes[k] = obj.optInt(k, 0) }
+            } catch (_: Exception) {}
+        }
+        val rawSites = p.getString("blocked_websites_csv", "") ?: ""
+        if (rawSites.isNotBlank()) {
+            StudyRepository.blockedWebsites.clear()
+            rawSites.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach {
+                StudyRepository.blockedWebsites.add(it)
+            }
+        }
         StudyRepository.focusXp = p.getInt("focus_xp", 0)
         StudyRepository.todayMinutesStudied = p.getInt("today_minutes", 0)
         StudyRepository.dailyGoalMinutes = p.getInt("daily_goal", 120)
@@ -333,8 +353,13 @@ object StudyPrefs {
         val last = StudyRepository.lastStudyDateIso
         if (last.isNotBlank() && last != today) {
             if (last != yesterdayIso()) {
-                // Missed at least one full day
-                StudyRepository.streakDays = 0
+                // Missed a day: auto-consume a Streak Freeze if available
+                if (StudyRepository.streakDays > 0 && StudyRepository.streakFreezesLeft > 0) {
+                    StudyRepository.streakFreezesLeft--
+                    StudyRepository.lastFreezeUsedMsg = "1 freeze used. Your ${StudyRepository.streakDays} day streak is safe"
+                } else {
+                    StudyRepository.streakDays = 0
+                }
             }
             StudyRepository.todayMinutesStudied = 0
             StudyRepository.lastStudyDateIso = today
@@ -466,6 +491,9 @@ object StudyPrefs {
         val subjJson = JSONObject().apply {
             StudyRepository.subjectMinutes.forEach { (k, v) -> put(k, v) }
         }
+        val limitsJson = JSONObject().apply {
+            StudyRepository.appDailyLimitsMinutes.forEach { (k, v) -> put(k, v) }
+        }
 
         prefs(context).edit().apply {
             putBoolean("dark_theme", StudyRepository.isDarkTheme)
@@ -473,6 +501,13 @@ object StudyPrefs {
             putString("selected_board", StudyRepository.selectedBoard)
             putInt("streak_days", StudyRepository.streakDays)
             putString("last_study_date_iso", StudyRepository.lastStudyDateIso)
+            putInt("streak_freezes_left", StudyRepository.streakFreezesLeft)
+            putBoolean("block_yt_shorts", StudyRepository.blockYouTubeShorts)
+            putBoolean("block_ig_reels", StudyRepository.blockInstagramReels)
+            putBoolean("block_snap_spotlight", StudyRepository.blockSnapchatSpotlight)
+            putBoolean("block_fb_reels", StudyRepository.blockFacebookReels)
+            putString("app_daily_limits_json", limitsJson.toString())
+            putString("blocked_websites_csv", StudyRepository.blockedWebsites.joinToString(","))
             putInt("focus_xp", StudyRepository.focusXp)
             putInt("today_minutes", StudyRepository.todayMinutesStudied)
             putInt("daily_goal", StudyRepository.dailyGoalMinutes)

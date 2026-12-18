@@ -18,12 +18,29 @@ import com.ka17aan.youstudy.data.StudyRepository
 class FocusAccessibilityService : AccessibilityService() {
 
     private var lastRedirectTime = 0L
+    private var lastBlockedPkg = ""
     private var lastPrefsSaveTime = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var overlayCoverView: View? = null
+    private val hideOverlayRunnable = Runnable {
+        try {
+            overlayCoverView?.let { v ->
+                val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                wm.removeView(v)
+            }
+        } catch (_: Exception) {}
+        overlayCoverView = null
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         StudyPrefs.loadIntoRepository(applicationContext)
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(hideOverlayRunnable)
+        hideOverlayRunnable.run()
+        super.onDestroy()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -42,7 +59,22 @@ class FocusAccessibilityService : AccessibilityService() {
 
         val blockedSnapshot = StudyRepository.blockedApps.toList()
         var blockedPkg: String? = blockedSnapshot.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
+        var isShortsOnly = false
+        var customReasonLabel: String? = null
         var isFloatingOrPip = false
+
+        // Website Blocker check inside browsers
+        if (blockedPkg == null && isBrowserPackage(pkg) && StudyRepository.blockedWebsites.isNotEmpty()) {
+            val root = rootInActiveWindow
+            if (root != null) {
+                val blockedSite = findBlockedWebsiteInBrowser(root)
+                if (blockedSite != null) {
+                    blockedPkg = pkg
+                    isShortsOnly = false
+                    customReasonLabel = blockedSite
+                }
+            }
+        }
 
         val displayMetrics = resources.displayMetrics
         val fullArea = displayMetrics.widthPixels.toLong() * displayMetrics.heightPixels.toLong()
@@ -64,8 +96,11 @@ class FocusAccessibilityService : AccessibilityService() {
                     isFloatingOrPip = isSmallFloating
                     break
                 }
-                if (StudyRepository.blockReelsAndShorts && containsShortsOrReels(root)) {
+                val shortLabel = detectBlockedShortFeed(winPkg, root)
+                if (shortLabel != null) {
                     blockedPkg = winPkg
+                    isShortsOnly = true
+                    customReasonLabel = shortLabel
                     isFloatingOrPip = isSmallFloating
                     break
                 }
@@ -75,22 +110,31 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        if (blockedPkg == null && StudyRepository.blockReelsAndShorts) {
+        if (blockedPkg == null) {
             val root = rootInActiveWindow
-            if (root != null && containsShortsOrReels(root)) blockedPkg = pkg
+            if (root != null) {
+                val shortLabel = detectBlockedShortFeed(pkg, root)
+                if (shortLabel != null) {
+                    blockedPkg = pkg
+                    isShortsOnly = true
+                    customReasonLabel = shortLabel
+                }
+            }
         }
 
         if (blockedPkg != null) {
             val now = System.currentTimeMillis()
-            if (now - lastRedirectTime > 350L) {
+            val minCooldown = if (blockedPkg == lastBlockedPkg) 650L else 350L
+            if (now - lastRedirectTime > minCooldown) {
                 lastRedirectTime = now
+                lastBlockedPkg = blockedPkg
                 StudyRepository.pickupsBlocked++
                 if (now - lastPrefsSaveTime > 2000L) {
                     lastPrefsSaveTime = now
                     StudyPrefs.saveStats(applicationContext)
                 }
 
-                flashInstantOverlayCover()
+                showAntiFlickerOverlay()
 
                 val appLabel = try {
                     val info = packageManager.getApplicationInfo(blockedPkg, 0)
@@ -99,21 +143,24 @@ class FocusAccessibilityService : AccessibilityService() {
                     blockedSnapshot.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
                 }
 
-                // In Strict Mode or floating PiP windows, force HOME to dismiss PiP cleanly
-                if (StudyRepository.isStrictMode || isFloatingOrPip) {
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                } else {
+                val displayLabel = customReasonLabel ?: appLabel
+
+                if (isShortsOnly && !isFloatingOrPip) {
                     performGlobalAction(GLOBAL_ACTION_BACK)
+                } else if (StudyRepository.isStrictMode || isFloatingOrPip) {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
                 }
 
                 val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
                     )
                     putExtra("blocked_pkg", blockedPkg)
-                    putExtra("blocked_app_name", appLabel)
+                    putExtra("blocked_app_name", displayLabel)
+                    putExtra("is_shorts_only", isShortsOnly)
                     putExtra("was_pip", isFloatingOrPip)
                 }
                 startActivity(shieldIntent)
@@ -121,33 +168,76 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun flashInstantOverlayCover() {
+    private fun detectBlockedShortFeed(pkg: String, root: AccessibilityNodeInfo): String? {
+        if (!StudyRepository.blockReelsAndShorts) return null
+        if (pkg == "com.google.android.youtube" && StudyRepository.blockYouTubeShorts) {
+            val ids = listOf(
+                "com.google.android.youtube:id/reel_recycler",
+                "com.google.android.youtube:id/reel_watch_fragment_root",
+                "com.google.android.youtube:id/reel_player_page_container"
+            )
+            if (ids.any { !root.findAccessibilityNodeInfosByViewId(it).isNullOrEmpty() }) return "YouTube Shorts"
+        }
+        if (pkg == "com.instagram.android" && StudyRepository.blockInstagramReels) {
+            if (!root.findAccessibilityNodeInfosByViewId("com.instagram.android:id/clips_viewer_view_pager").isNullOrEmpty()) {
+                return "Instagram Reels"
+            }
+        }
+        if (pkg == "com.snapchat.android" && StudyRepository.blockSnapchatSpotlight) {
+            if (!root.findAccessibilityNodeInfosByViewId("com.snapchat.android:id/spotlight_feed_container").isNullOrEmpty()) {
+                return "Snapchat Spotlight"
+            }
+        }
+        if (pkg == "com.facebook.katana" && StudyRepository.blockFacebookReels) {
+            if (!root.findAccessibilityNodeInfosByViewId("com.facebook.katana:id/reels_viewer_container").isNullOrEmpty()) {
+                return "Facebook Reels"
+            }
+        }
+        return null
+    }
+
+    private fun isBrowserPackage(pkg: String): Boolean {
+        return pkg == "com.android.chrome" || pkg == "org.mozilla.firefox" ||
+            pkg == "com.brave.browser" || pkg == "com.microsoft.emmx" || pkg == "com.opera.browser"
+    }
+
+    private fun findBlockedWebsiteInBrowser(root: AccessibilityNodeInfo): String? {
+        val urlBarIds = listOf(
+            "com.android.chrome:id/url_bar",
+            "org.mozilla.firefox:id/mozac_browser_toolbar_url_view",
+            "com.brave.browser:id/url_bar",
+            "com.microsoft.emmx:id/url_bar"
+        )
+        for (id in urlBarIds) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id) ?: continue
+            val urlText = nodes.firstOrNull()?.text?.toString()?.lowercase() ?: continue
+            val match = StudyRepository.blockedWebsites.firstOrNull { site ->
+                site.isNotBlank() && urlText.contains(site.lowercase())
+            }
+            if (match != null) return match
+        }
+        return null
+    }
+
+    private fun showAntiFlickerOverlay() {
         if (!Settings.canDrawOverlays(this)) return
         try {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            val blackView = View(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#0B0F19")) }
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.OPAQUE
-            )
-            wm.addView(blackView, params)
-            mainHandler.postDelayed({
-                try { wm.removeView(blackView) } catch (_: Exception) {}
-            }, 320L)
+            mainHandler.removeCallbacks(hideOverlayRunnable)
+            if (overlayCoverView == null) {
+                val cover = View(this).apply { setBackgroundColor(android.graphics.Color.parseColor("#0B0B0C")) }
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.OPAQUE
+                )
+                wm.addView(cover, params)
+                overlayCoverView = cover
+            }
+            mainHandler.postDelayed(hideOverlayRunnable, 480L)
         } catch (_: Exception) {}
-    }
-
-    private fun containsShortsOrReels(root: AccessibilityNodeInfo): Boolean {
-        val ids = listOf(
-            "com.google.android.youtube:id/reel_recycler",
-            "com.google.android.youtube:id/reel_watch_fragment_root",
-            "com.google.android.youtube:id/reel_player_page_container",
-            "com.instagram.android:id/clips_viewer_view_pager"
-        )
-        return ids.any { id -> !root.findAccessibilityNodeInfosByViewId(id).isNullOrEmpty() }
     }
 
     private fun extractYouTubeTitle(root: AccessibilityNodeInfo): String? {

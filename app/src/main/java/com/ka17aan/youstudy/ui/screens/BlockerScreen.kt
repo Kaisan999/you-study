@@ -1,39 +1,40 @@
 package com.ka17aan.youstudy.ui.screens
 
 import android.content.Intent
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.BlockedAppItem
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.data.UsageStatsHelper
 import com.ka17aan.youstudy.service.StudyReminderReceiver
-import com.ka17aan.youstudy.ui.components.MetricPill
 import com.ka17aan.youstudy.ui.components.SaasCard
-import com.ka17aan.youstudy.ui.components.SectionLabel
+import com.ka17aan.youstudy.ui.components.SegmentedTabBar
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 import com.ka17aan.youstudy.widget.ApexStudyWidgetProvider
 
@@ -41,17 +42,23 @@ import com.ka17aan.youstudy.widget.ApexStudyWidgetProvider
 fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val colors = LocalStudyColors.current
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Blocks, 1 = Usage Stats
+    var usageFilter by remember { mutableStateOf("All") } // All, Distracting, Productive, Others
+    var usageSearch by remember { mutableStateOf("") }
     var showAppPicker by remember { mutableStateOf(false) }
     var searchAppQuery by remember { mutableStateOf("") }
+    var showAddSiteDialog by remember { mutableStateOf(false) }
+    var newSiteInput by remember { mutableStateOf("") }
     var refreshTick by remember { mutableIntStateOf(0) }
 
     val hasUsagePerm = remember(refreshTick) { UsageStatsHelper.hasPermission(context) }
-    val todayUsage = remember(hasUsagePerm, refreshTick, StudyRepository.blockedApps.size) {
-        if (hasUsagePerm) UsageStatsHelper.getTodayUsage(context, maxItems = 6) else emptyList()
+    val allUsage = remember(hasUsagePerm, refreshTick, StudyRepository.blockedApps.size) {
+        if (hasUsagePerm) UsageStatsHelper.getTodayUsage(context, maxItems = 25) else emptyList()
     }
-    val totalDistractionMins = remember(todayUsage) {
-        todayUsage.filter { it.isDistraction }.sumOf { it.minutesToday }
-    }
+    val totalMins = remember(allUsage) { allUsage.sumOf { it.minutesToday } }
+    val distMins = remember(allUsage) { allUsage.filter { it.isDistraction }.sumOf { it.minutesToday } }
+    val prodMins = remember(StudyRepository.todayMinutesStudied) { StudyRepository.todayMinutesStudied }
+    val otherMins = (totalMins - distMins).coerceAtLeast(0)
 
     val installedApps = remember(showAppPicker) {
         if (!showAppPicker) emptyList()
@@ -63,8 +70,7 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
                     .mapNotNull { info ->
                         val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                         if (pkg == context.packageName) return@mapNotNull null
-                        val label = info.loadLabel(pm).toString()
-                        label to pkg
+                        info.loadLabel(pm).toString() to pkg
                     }
                     .distinctBy { it.second }
                     .sortedBy { it.first.lowercase() }
@@ -72,6 +78,38 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
                 emptyList()
             }
         }
+    }
+
+    if (showAddSiteDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddSiteDialog = false; newSiteInput = "" },
+            containerColor = colors.card,
+            title = { Text("Block Website", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = newSiteInput,
+                    onValueChange = { newSiteInput = it },
+                    label = { Text("Domain (e.g. twitter.com)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clean = newSiteInput.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore("/")
+                    if (clean.contains(".") && StudyRepository.blockedWebsites.none { it.equals(clean, true) }) {
+                        StudyRepository.blockedWebsites.add(clean)
+                        StudyPrefs.saveStats(context)
+                    }
+                    newSiteInput = ""
+                    showAddSiteDialog = false
+                }) { Text("Block Site", color = colors.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddSiteDialog = false; newSiteInput = "" }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
     }
 
     if (showAppPicker) {
@@ -83,52 +121,48 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showAppPicker = false },
             containerColor = colors.card,
-            title = { Text("Add App to Focus Shield", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
+            title = { Text("Add App to Blocklist", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
             text = {
                 Column(modifier = Modifier.heightIn(max = 380.dp)) {
                     OutlinedTextField(
                         value = searchAppQuery,
                         onValueChange = { searchAppQuery = it },
-                        placeholder = { Text("Filter installed apps...", fontSize = 12.sp) },
+                        placeholder = { Text("Search installed apps...", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        if (filtered.isEmpty()) {
-                            Text("No matching apps found.", fontSize = 12.sp, color = colors.textSecondary)
-                        } else {
-                            filtered.take(40).forEach { (label, pkg) ->
-                                val alreadyAdded = StudyRepository.blockedApps.any { it.packageName == pkg }
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = colors.elevated,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 3.dp)
-                                        .clickable(enabled = !alreadyAdded) {
-                                            StudyRepository.blockedApps.add(BlockedAppItem(label, pkg, true))
-                                            StudyPrefs.saveStats(context)
-                                            ApexStudyWidgetProvider.updateAllWidgets(context)
-                                            showAppPicker = false
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(pkg, fontSize = 10.sp, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        Text(
-                                            text = if (alreadyAdded) "Added" else "+ Block",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (alreadyAdded) colors.textSecondary else colors.primary
-                                        )
+                        filtered.take(40).forEach { (label, pkg) ->
+                            val alreadyAdded = StudyRepository.blockedApps.any { it.packageName == pkg }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.elevated,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp)
+                                    .clickable(enabled = !alreadyAdded) {
+                                        StudyRepository.blockedApps.add(BlockedAppItem(label, pkg, true))
+                                        StudyPrefs.saveStats(context)
+                                        ApexStudyWidgetProvider.updateAllWidgets(context)
+                                        showAppPicker = false
                                     }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(pkg, fontSize = 10.sp, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(
+                                        text = if (alreadyAdded) "Added" else "+ Add",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (alreadyAdded) colors.textSecondary else colors.success
+                                    )
                                 }
                             }
                         }
@@ -136,9 +170,7 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAppPicker = false }) {
-                    Text("Close", color = colors.textSecondary)
-                }
+                TextButton(onClick = { showAppPicker = false }) { Text("Close", color = colors.textSecondary) }
             }
         )
     }
@@ -149,223 +181,443 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painter = painterResource(id = R.drawable.ic_focus_shield), contentDescription = "Focus Shield", modifier = Modifier.size(42.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text("Focus Shield & Blocker", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
-                    Text("Apps, Reels, Shorts & PiP Lock", fontSize = 12.sp, color = colors.textSecondary)
+                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (activeTab == 0) "Blocks" else "Usage Stats",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.elevated,
+                border = BorderStroke(1.dp, colors.border),
+                modifier = Modifier.clickable { onOpenSetup() }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Shield", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                 }
             }
-            TextButton(onClick = onBack) { Text("Back", color = colors.primary, fontWeight = FontWeight.Bold) }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricPill(
-                icon = Icons.Rounded.Security,
-                value = "${StudyRepository.pickupsBlocked}",
-                label = "Shield Blocks",
-                tint = colors.primary,
-                modifier = Modifier.weight(1f)
-            )
-            MetricPill(
-                icon = Icons.Rounded.WarningAmber,
-                value = "${totalDistractionMins}m",
-                label = "Distraction Today",
-                tint = if (totalDistractionMins > 20) colors.danger else colors.success,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        SaasCard(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("System Shield Permissions", fontWeight = FontWeight.Bold, color = colors.primary, fontSize = 14.sp)
-                    Text("Verify Accessibility, Usage Access, Overlay & Notifications", fontSize = 12.sp, color = colors.textSecondary)
-                }
-                Button(onClick = onOpenSetup, colors = ButtonDefaults.buttonColors(containerColor = colors.primary), shape = RoundedCornerShape(12.dp)) {
-                    Text("Check", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        SaasCard(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Block Reels, Shorts & PiP", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
-                    Text("Blocks short feeds & floating PiP windows when Strict Mode is ON", fontSize = 12.sp, color = colors.textSecondary)
-                }
-                Switch(
-                    checked = StudyRepository.blockReelsAndShorts,
-                    onCheckedChange = {
-                        StudyRepository.blockReelsAndShorts = it
-                        StudyRepository.hideShorts = it
-                        StudyPrefs.saveStats(context)
-                    }
-                )
-            }
-        }
+        SegmentedTabBar(
+            tabs = listOf("Blocks", "Usage Stats"),
+            selectedIndex = activeTab,
+            onSelect = { activeTab = it }
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SectionLabel("Today's App Screen Time")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = { refreshTick++ },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+
+        if (activeTab == 0) {
+            // App Limits Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("App Limits", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text(
+                    text = "+ Add App",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.success,
+                    modifier = Modifier.clickable { showAppPicker = true }
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            StudyRepository.blockedApps.forEachIndexed { index, app ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 ) {
-                    Text("Refresh", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.accent)
-                }
-                FilledTonalButton(
-                    onClick = {
-                        StudyReminderReceiver.sendDistractionAlertNow(context)
-                        ApexStudyWidgetProvider.updateAllWidgets(context)
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(14.dp), tint = colors.primary)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Alert", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(app.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = if (app.isBlocked) "Blocked during focus • PiP locked" else "Allowed",
+                                fontSize = 11.sp,
+                                color = if (app.isBlocked) colors.warning else colors.textSecondary
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(
+                                checked = app.isBlocked,
+                                onCheckedChange = { checked ->
+                                    StudyRepository.blockedApps[index] = app.copy(isBlocked = checked)
+                                    StudyPrefs.saveStats(context)
+                                    ApexStudyWidgetProvider.updateAllWidgets(context)
+                                }
+                            )
+                            if (index >= 5) {
+                                IconButton(onClick = {
+                                    StudyRepository.blockedApps.removeAt(index)
+                                    StudyPrefs.saveStats(context)
+                                    ApexStudyWidgetProvider.updateAllWidgets(context)
+                                }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = colors.danger, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
 
-        SaasCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!hasUsagePerm) {
-                    Text(
-                        "Enable Usage Access permission to track exactly which apps consume your time & get distraction alerts on your widget.",
-                        fontSize = 12.sp,
-                        color = colors.textSecondary
-                    )
-                    Button(
-                        onClick = onOpenSetup,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
-                        shape = RoundedCornerShape(10.dp)
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Individual Shorts & Reels Blocker (Free, no paywall!)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Block Shorts & Reels", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Surface(shape = RoundedCornerShape(6.dp), color = colors.success.copy(alpha = 0.16f)) {
+                    Text("FREE", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.success, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            ShortFeedToggleRow("YouTube Shorts", "Allow full lectures, block Shorts feed", StudyRepository.blockYouTubeShorts) {
+                StudyRepository.blockYouTubeShorts = it
+                StudyRepository.hideShorts = it
+                StudyPrefs.saveStats(context)
+            }
+            ShortFeedToggleRow("IG Reels", "Block Instagram Reels endless scroll", StudyRepository.blockInstagramReels) {
+                StudyRepository.blockInstagramReels = it
+                StudyPrefs.saveStats(context)
+            }
+            ShortFeedToggleRow("Snapchat Spotlight", "Block Spotlight short videos", StudyRepository.blockSnapchatSpotlight) {
+                StudyRepository.blockSnapchatSpotlight = it
+                StudyPrefs.saveStats(context)
+            }
+            ShortFeedToggleRow("Facebook Reels", "Block Facebook Reels feed", StudyRepository.blockFacebookReels) {
+                StudyRepository.blockFacebookReels = it
+                StudyPrefs.saveStats(context)
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Website Blocker Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Block Websites", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text(
+                    text = "+ Add Site",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.success,
+                    modifier = Modifier.clickable { showAddSiteDialog = true }
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            StudyRepository.blockedWebsites.forEachIndexed { idx, site ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Enable Usage Access", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Language, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(site, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+                        }
+                        IconButton(onClick = {
+                            StudyRepository.blockedWebsites.removeAt(idx)
+                            StudyPrefs.saveStats(context)
+                        }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                        }
                     }
-                } else if (todayUsage.isEmpty()) {
-                    Text("No significant app usage recorded yet today.", fontSize = 12.sp, color = colors.textSecondary)
-                } else {
-                    todayUsage.forEach { entry ->
-                        val isAlreadyBlocked = StudyRepository.blockedApps.any { it.packageName == entry.packageName && it.isBlocked }
+                }
+            }
+        } else {
+            // ================= USAGE STATS TAB (Regain-style minimal dark analytics) =================
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("All", "Distracting", "Productive", "Others").forEach { tag ->
+                    val selected = usageFilter == tag
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) colors.elevated else colors.card,
+                        border = BorderStroke(1.dp, if (selected) colors.textSecondary else colors.border),
+                        modifier = Modifier.clickable { usageFilter = tag }
+                    ) {
+                        Text(
+                            text = tag,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.textPrimary else colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            val totalDisplay = formatMinsToHrMin(totalMins + prodMins)
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(totalDisplay, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                Text("Today • Focus + Screen Time", fontSize = 12.sp, color = colors.textSecondary)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Weekly Bar Chart Card
+            SaasCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    val maxBar = (StudyRepository.weeklyMinutes.maxOf { it.second }.coerceAtLeast(60)).coerceAtLeast(distMins + 30)
+                    Canvas(modifier = Modifier.fillMaxWidth().height(110.dp)) {
+                        val count = StudyRepository.weeklyMinutes.size
+                        val space = size.width / count
+                        val barW = space * 0.44f
+                        StudyRepository.weeklyMinutes.forEachIndexed { idx, (_, mins) ->
+                            val isToday = idx == 5
+                            val ratio = if (isToday && distMins > 0) (distMins.toFloat() / maxBar.toFloat()).coerceIn(0.1f, 1f)
+                            else (mins.toFloat() / maxBar.toFloat()).coerceIn(0.06f, 1f)
+                            val barH = size.height * ratio
+                            val x = idx * space + (space - barW) / 2f
+                            drawRoundRect(
+                                color = if (isToday) Color(0xFFE07A2F) else Color(0xFF2B2B30),
+                                topLeft = Offset(x, size.height - barH),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(8f, 8f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                        StudyRepository.weeklyMinutes.forEach { (d, _) ->
+                            Text(d.take(1), fontSize = 11.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3-Column Category Dots
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                CategoryStatDot(Color(0xFFE07A2F), formatMinsToHrMin(distMins), "Distracting")
+                CategoryStatDot(Color(0xFF5E9E5E), formatMinsToHrMin(prodMins), "Productive")
+                CategoryStatDot(Color(0xFF71717A), formatMinsToHrMin(otherMins), "Others")
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = usageSearch,
+                onValueChange = { usageSearch = it },
+                placeholder = { Text("Search apps...", fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (!hasUsagePerm) {
+                SaasCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Enable Usage Access", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        Text("Grant Usage Access to view exact per-app minutes, distraction categories, and live home screen widget stats.", fontSize = 12.sp, color = colors.textSecondary)
+                        Button(
+                            onClick = onOpenSetup,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Grant Permission", color = Color.White, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            } else {
+                val filteredUsage = allUsage.filter { entry ->
+                    val matchesSearch = usageSearch.isBlank() || entry.appName.contains(usageSearch, ignoreCase = true)
+                    val matchesFilter = when (usageFilter) {
+                        "Distracting" -> entry.isDistraction
+                        "Others" -> !entry.isDistraction
+                        "Productive" -> false
+                        else -> true
+                    }
+                    matchesSearch && matchesFilter
+                }
+
+                filteredUsage.forEach { entry ->
+                    val isBlocked = StudyRepository.blockedApps.any { it.packageName == entry.packageName && it.isBlocked }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.card,
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(entry.appName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    text = if (entry.isDistraction) "${entry.minutesToday} min • Distraction" else "${entry.minutesToday} min • Other",
-                                    fontSize = 11.sp,
-                                    color = if (entry.isDistraction) colors.danger else colors.textSecondary,
-                                    fontWeight = if (entry.isDistraction) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                            if (!isAlreadyBlocked && entry.isDistraction) {
-                                TextButton(onClick = {
-                                    val idx = StudyRepository.blockedApps.indexOfFirst { it.packageName == entry.packageName }
-                                    if (idx >= 0) {
-                                        StudyRepository.blockedApps[idx] = StudyRepository.blockedApps[idx].copy(isBlocked = true)
-                                    } else {
-                                        StudyRepository.blockedApps.add(BlockedAppItem(entry.appName, entry.packageName, true))
-                                    }
-                                    StudyPrefs.saveStats(context)
-                                    ApexStudyWidgetProvider.updateAllWidgets(context)
-                                    refreshTick++
-                                }) {
-                                    Text("+ Block", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.danger)
+                                Text(entry.appName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (entry.isDistraction) Color(0xFFE07A2F) else Color(0xFF71717A))
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (entry.isDistraction) "Distracting" else "Others",
+                                        fontSize = 11.sp,
+                                        color = if (entry.isDistraction) Color(0xFFE07A2F) else colors.textSecondary
+                                    )
                                 }
-                            } else if (isAlreadyBlocked) {
-                                Surface(shape = RoundedCornerShape(8.dp), color = colors.success.copy(alpha = 0.14f)) {
-                                    Text("Shielded", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(formatMinsToHrMin(entry.minutesToday), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                if (!isBlocked && entry.isDistraction) {
+                                    Text(
+                                        text = "+Block",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.danger,
+                                        modifier = Modifier.clickable {
+                                            val idx = StudyRepository.blockedApps.indexOfFirst { it.packageName == entry.packageName }
+                                            if (idx >= 0) StudyRepository.blockedApps[idx] = StudyRepository.blockedApps[idx].copy(isBlocked = true)
+                                            else StudyRepository.blockedApps.add(BlockedAppItem(entry.appName, entry.packageName, true))
+                                            StudyPrefs.saveStats(context)
+                                            ApexStudyWidgetProvider.updateAllWidgets(context)
+                                            refreshTick++
+                                        }
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SectionLabel("Blocked Apps List")
-            FilledTonalButton(
-                onClick = { showAppPicker = true },
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Add App", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        StudyRepository.blockedApps.forEachIndexed { index, app ->
-            SaasCard(
-                cornerRadius = 14.dp,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            // Widget & Alert Promo Bar (matching 5488.jpg bottom bar)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFF5F5F7),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(app.name, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 14.sp)
-                        Text(app.packageName, fontSize = 11.sp, color = colors.textSecondary)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(
-                            checked = app.isBlocked,
-                            onCheckedChange = { checked ->
-                                StudyRepository.blockedApps[index] = app.copy(isBlocked = checked)
-                                StudyPrefs.saveStats(context)
-                                ApexStudyWidgetProvider.updateAllWidgets(context)
-                            }
-                        )
-                        if (index >= 5) {
-                            IconButton(onClick = {
-                                StudyRepository.blockedApps.removeAt(index)
-                                StudyPrefs.saveStats(context)
-                                ApexStudyWidgetProvider.updateAllWidgets(context)
-                            }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = colors.danger, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                    Text(
+                        text = "Track your usage on home screen",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF141416),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            StudyReminderReceiver.sendDistractionAlertNow(context)
+                            ApexStudyWidgetProvider.updateAllWidgets(context)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D1D20)),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Send Alert", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "Developed by Ka17aan Apps • Focus Shield & Widget",
+            text = "Developed by Ka17aan Apps • Focus Shield & Analytics",
             fontSize = 11.sp,
             color = colors.textSecondary,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
     }
+}
+
+@Composable
+private fun ShortFeedToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = LocalStudyColors.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+@Composable
+private fun CategoryStatDot(dotColor: Color, value: String, label: String) {
+    val colors = LocalStudyColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(dotColor))
+        Spacer(modifier = Modifier.width(6.dp))
+        Column {
+            Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            Text(label, fontSize = 10.sp, color = colors.textSecondary)
+        }
+    }
+}
+
+private fun formatMinsToHrMin(mins: Int): String {
+    val safe = mins.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
 }

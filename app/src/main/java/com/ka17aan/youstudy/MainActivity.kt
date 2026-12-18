@@ -95,6 +95,61 @@ class MainActivity : ComponentActivity() {
                         SetupOnboardingDialog(onDismiss = { showSetupDialog = false })
                     }
 
+                    if (StudyRepository.lastFreezeUsedMsg.isNotEmpty()) {
+                        androidx.compose.ui.window.Dialog(
+                            onDismissRequest = { StudyRepository.lastFreezeUsedMsg = "" }
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color(0xFF0B0B0C),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color(0xFFE07A2F).copy(alpha = 0.16f),
+                                        modifier = Modifier.size(72.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.TipsAndUpdates,
+                                                contentDescription = null,
+                                                tint = Color(0xFFE07A2F),
+                                                modifier = Modifier.size(36.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(18.dp))
+                                    Text(
+                                        text = StudyRepository.lastFreezeUsedMsg,
+                                        color = Color(0xFFF5F5F7),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "${StudyRepository.streakFreezesLeft} freeze(s) remaining",
+                                        color = Color(0xFF8A8A92),
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(22.dp))
+                                    Button(
+                                        onClick = { StudyRepository.lastFreezeUsedMsg = "" },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5F5F7)),
+                                        shape = RoundedCornerShape(28.dp),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                                    ) {
+                                        Text("Continue", color = Color(0xFF0B0B0C), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Scaffold(
                         containerColor = colors.bg,
                         bottomBar = {

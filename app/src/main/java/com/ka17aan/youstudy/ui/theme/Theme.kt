@@ -28,36 +28,36 @@ data class StudyColors(
     val textSecondary: Color
 )
 
-// Executive SaaS Light Palette (calm, zero neon)
+// Clean Paper Light Palette
 val LightStudyColors = StudyColors(
-    bg = Color(0xFFF6F7F9),
+    bg = Color(0xFFF6F6F7),
     card = Color(0xFFFFFFFF),
-    elevated = Color(0xFFEDEFF3),
-    border = Color(0xFFDCDFE5),
-    subtleDivider = Color(0xFFE3E6EC),
-    primary = Color(0xFF3F51B5),
-    accent = Color(0xFF3B6E8C),
-    success = Color(0xFF2E7D65),
-    warning = Color(0xFFB37D2E),
-    danger = Color(0xFFB44C47),
-    textPrimary = Color(0xFF14181F),
-    textSecondary = Color(0xFF5C6573)
+    elevated = Color(0xFFEEEEF0),
+    border = Color(0xFFE0E0E4),
+    subtleDivider = Color(0xFFE6E6EA),
+    primary = Color(0xFF2B2D42),
+    accent = Color(0xFF4F6272),
+    success = Color(0xFF3E7B5A),
+    warning = Color(0xFFC27A2E),
+    danger = Color(0xFFBA4B46),
+    textPrimary = Color(0xFF141416),
+    textSecondary = Color(0xFF636369)
 )
 
-// Executive SaaS Dark Palette (muted charcoal & slate, zero neon)
+// Matte Obsidian Dark Palette (minimal, calm, Regain-inspired, zero neon)
 val DarkStudyColors = StudyColors(
-    bg = Color(0xFF0D1117),
-    card = Color(0xFF161B22),
-    elevated = Color(0xFF21262D),
-    border = Color(0xFF30363D),
-    subtleDivider = Color(0xFF2A3038),
-    primary = Color(0xFF5B6CC9),
-    accent = Color(0xFF6B9BB8),
-    success = Color(0xFF4A9E7E),
-    warning = Color(0xFFC4944A),
-    danger = Color(0xFFC76661),
-    textPrimary = Color(0xFFE6EDF3),
-    textSecondary = Color(0xFF8B949E)
+    bg = Color(0xFF0B0B0C),
+    card = Color(0xFF141416),
+    elevated = Color(0xFF1D1D20),
+    border = Color(0xFF2B2B30),
+    subtleDivider = Color(0xFF242428),
+    primary = Color(0xFFE07A2F),
+    accent = Color(0xFF8E9AAF),
+    success = Color(0xFF5E9E5E),
+    warning = Color(0xFFD69A3F),
+    danger = Color(0xFFC85B55),
+    textPrimary = Color(0xFFF5F5F7),
+    textSecondary = Color(0xFF8A8A92)
 )
 
 val LocalStudyColors = staticCompositionLocalOf { LightStudyColors }
