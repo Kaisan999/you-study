@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.audio.AmbientAudioEngine
+import com.ka17aan.youstudy.audio.FeedbackHelper
+import com.ka17aan.youstudy.data.SecurityUtils
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.data.TimerMode
@@ -51,6 +53,9 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
     val colors = LocalStudyColors.current
     var showMindfulPauseDialog by remember { mutableStateOf(false) }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var showPinUnlockDialog by remember { mutableStateOf(false) }
+    var pinEntry by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf("") }
     var goalInput by remember { mutableStateOf(StudyRepository.dailyGoalMinutes.toString()) }
 
     val isRunning = StudyRepository.isSessionActive
@@ -103,6 +108,48 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                     showMindfulPauseDialog = false
                 }) {
                     Text("Pause Session", color = colors.danger)
+                }
+            }
+        )
+    }
+
+    if (showPinUnlockDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinUnlockDialog = false; pinEntry = ""; pinError = "" },
+            containerColor = colors.card,
+            title = { Text("Enter Focus PIN to Pause", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Strict Lock is protected by your offline 4-digit PIN.", color = colors.textSecondary, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = pinEntry,
+                        onValueChange = { v -> if (v.length <= 4) pinEntry = v.filter { it.isDigit() } },
+                        label = { Text("4-Digit PIN") },
+                        singleLine = true
+                    )
+                    if (pinError.isNotEmpty()) {
+                        Text(pinError, color = colors.danger, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (SecurityUtils.verifyPin(pinEntry, StudyRepository.strictPinSalt, StudyRepository.strictPinHash)) {
+                        FocusTimerService.stop(context)
+                        StudyRepository.sessionEndTimeMillis = 0L
+                        FeedbackHelper.tick(context)
+                        pinEntry = ""
+                        pinError = ""
+                        showPinUnlockDialog = false
+                    } else {
+                        FeedbackHelper.warning(context)
+                        pinError = "Incorrect PIN. Stay focused!"
+                    }
+                }) { Text("Unlock & Pause", color = colors.danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinUnlockDialog = false; pinEntry = ""; pinError = "" }) {
+                    Text("Keep Studying", color = colors.success, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -222,7 +269,40 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        val daysToExam = StudyRepository.getDaysUntilExam()
+        if (daysToExam != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = colors.primary.copy(alpha = 0.08f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Event, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (StudyRepository.isSingleSubjectMode) "${StudyRepository.focusTargetSubject} (${StudyRepository.selectedClass} Target)" else "${StudyRepository.selectedBoard} ${StudyRepository.selectedClass} Board Exam",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Text(
+                        text = if (daysToExam == 0) "Exam Day!" else "$daysToExam days left",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.primary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         SegmentedTabBar(
             tabs = TimerMode.entries.map { it.label },
@@ -337,8 +417,14 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = {
-                    if (!isRunning) FocusTimerService.start(context)
-                    else if (!StudyRepository.isStrictMode) showMindfulPauseDialog = true
+                    if (!isRunning) {
+                        FeedbackHelper.success(context, playChime = false)
+                        FocusTimerService.start(context)
+                    } else if (!StudyRepository.isStrictMode) {
+                        showMindfulPauseDialog = true
+                    } else if (StudyRepository.hasStrictPin()) {
+                        showPinUnlockDialog = true
+                    }
                 },
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = if (isRunning) colors.danger else colors.primary),
@@ -354,6 +440,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
+                        isRunning && StudyRepository.isStrictMode && StudyRepository.hasStrictPin() -> "PIN Locked (Tap to Unlock)"
                         isRunning && StudyRepository.isStrictMode -> "Strict Locked"
                         isRunning -> "Mindful Pause"
                         else -> "Start Focus Session"
@@ -442,6 +529,26 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                         checked = StudyRepository.autoArrangeScreenshots,
                         onCheckedChange = {
                             StudyRepository.autoArrangeScreenshots = it
+                            StudyPrefs.saveStats(context)
+                        }
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = colors.subtleDivider)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Haptics & Chime Feedback", fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 14.sp)
+                        Text("Tactile cues for sessions, quizzes & ticks", fontSize = 11.sp, color = colors.textSecondary)
+                    }
+                    Switch(
+                        checked = StudyRepository.hapticsEnabled,
+                        onCheckedChange = {
+                            StudyRepository.hapticsEnabled = it
+                            if (it) FeedbackHelper.tick(context)
                             StudyPrefs.saveStats(context)
                         }
                     )

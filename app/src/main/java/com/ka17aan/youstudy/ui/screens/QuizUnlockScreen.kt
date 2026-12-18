@@ -25,6 +25,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import com.ka17aan.youstudy.R
+import com.ka17aan.youstudy.audio.FeedbackHelper
 import com.ka17aan.youstudy.data.*
 import android.content.Intent
 import com.ka17aan.youstudy.ui.components.InAppPdfViewerDialog
@@ -42,6 +43,7 @@ fun QuizUnlockScreen() {
 
     var cardIndex by remember { mutableIntStateOf(0) }
     var isFlipped by remember { mutableStateOf(false) }
+    var showDueOnly by remember { mutableStateOf(false) }
     var showAddCardDialog by remember { mutableStateOf(false) }
     var newCardFront by remember { mutableStateOf("") }
     var newCardBack by remember { mutableStateOf("") }
@@ -444,10 +446,12 @@ fun QuizUnlockScreen() {
                                         quizAttempted++
                                         if (idx == question.correctIndex) {
                                             quizCorrect++
+                                            FeedbackHelper.success(context, playChime = false)
                                             feedbackText = "Correct! +25 Focus XP earned."
                                             StudyRepository.focusXp += 25
                                             StudyPrefs.saveStats(context)
                                         } else {
+                                            FeedbackHelper.warning(context)
                                             feedbackText = "Incorrect — correct answer: ${question.options[question.correctIndex]}"
                                         }
                                     }
@@ -471,33 +475,54 @@ fun QuizUnlockScreen() {
             }
 
             else -> {
+                val todayDay = StudyRepository.currentEpochDay()
+                val dueCards = classFlashcards.filter { it.nextReviewEpochDay <= todayDay }
+                val activeCards = if (showDueOnly && dueCards.isNotEmpty()) dueCards else classFlashcards
+                val mastered = classFlashcards.count { it.masteryLevel >= 2 }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val mastered = classFlashcards.count { it.masteryLevel >= 2 }
-                    Text("Mastered: $mastered / ${classFlashcards.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                    Column {
+                        Text("SM-2 Spaced Repetition", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        Text("Due Today: ${dueCards.size}  •  Mastered: $mastered/${classFlashcards.size}", fontSize = 11.sp, color = colors.success, fontWeight = FontWeight.SemiBold)
+                    }
                     FilledTonalButton(onClick = { showAddCardDialog = true }, shape = RoundedCornerShape(10.dp)) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("New Card", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                val card = classFlashcards[cardIndex % classFlashcards.size]
-                val masteryLabel = when (card.masteryLevel) {
-                    2 -> "Mastered"
-                    1 -> "Learning"
-                    else -> "New"
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !showDueOnly,
+                        onClick = { showDueOnly = false; cardIndex = 0; isFlipped = false },
+                        label = { Text("All (${classFlashcards.size})", fontSize = 11.sp) }
+                    )
+                    FilterChip(
+                        selected = showDueOnly,
+                        onClick = { showDueOnly = true; cardIndex = 0; isFlipped = false },
+                        label = { Text("Due Today (${dueCards.size})", fontSize = 11.sp) }
+                    )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                val card = activeCards[cardIndex % activeCards.size]
+                val nextLabel = if (card.intervalDays > 0) "Next: ${card.intervalDays}d" else "New"
                 SaasCard(
                     cornerRadius = 22.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
                         .graphicsLayer { rotationY = rotation; cameraDistance = 12f * density }
-                        .clickable { isFlipped = !isFlipped }
+                        .clickable {
+                            FeedbackHelper.tick(context)
+                            isFlipped = !isFlipped
+                        }
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -508,7 +533,7 @@ fun QuizUnlockScreen() {
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = if (rotation <= 90f) "${card.subject} • $masteryLabel • Tap to Flip" else "ANSWER",
+                                text = if (rotation <= 90f) "${card.subject} • $nextLabel • Tap to Flip" else "ANSWER",
                                 fontSize = 11.sp,
                                 color = colors.accent,
                                 fontWeight = FontWeight.Bold
@@ -524,38 +549,40 @@ fun QuizUnlockScreen() {
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(
-                        onClick = {
-                            val globalIdx = StudyRepository.flashcards.indexOf(card)
-                            if (globalIdx >= 0) {
-                                StudyRepository.flashcards[globalIdx] = card.copy(masteryLevel = 1)
+                Spacer(modifier = Modifier.height(14.dp))
+                Text("Rate recall quality (SM-2 schedules next review):", fontSize = 11.sp, color = colors.textSecondary)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        Triple("Again", 1, colors.danger),
+                        Triple("Hard", 3, colors.warning),
+                        Triple("Good", 4, colors.accent),
+                        Triple("Master", 5, colors.success)
+                    ).forEach { (label, quality, tint) ->
+                        Button(
+                            onClick = {
+                                val globalIdx = StudyRepository.flashcards.indexOf(card)
+                                if (globalIdx >= 0) {
+                                    StudyRepository.flashcards[globalIdx] = StudyRepository.applySm2Review(card, quality)
+                                }
+                                if (quality >= 4) {
+                                    StudyRepository.focusXp += if (quality == 5) 20 else 10
+                                    FeedbackHelper.success(context, playChime = false)
+                                } else {
+                                    FeedbackHelper.tick(context)
+                                }
                                 StudyPrefs.saveStats(context)
-                            }
-                            isFlipped = false
-                            cardIndex = (cardIndex + 1) % classFlashcards.size
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Review Again", color = colors.danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                isFlipped = false
+                                cardIndex = (cardIndex + 1) % activeCards.size
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = tint),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
                     }
-                    Button(
-                        onClick = {
-                            val globalIdx = StudyRepository.flashcards.indexOf(card)
-                            if (globalIdx >= 0) {
-                                StudyRepository.flashcards[globalIdx] = card.copy(masteryLevel = 2)
-                            }
-                            StudyRepository.focusXp += 15
-                            StudyPrefs.saveStats(context)
-                            isFlipped = false
-                            cardIndex = (cardIndex + 1) % classFlashcards.size
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.success),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("Mastered (+15 XP)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
             }
         }

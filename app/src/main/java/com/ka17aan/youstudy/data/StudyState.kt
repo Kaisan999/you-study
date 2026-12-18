@@ -34,7 +34,11 @@ data class FlashcardItem(
     val back: String,
     val subject: String,
     val targetClass: String,
-    val masteryLevel: Int = 0 // 0=New, 1=Learning, 2=Mastered
+    val masteryLevel: Int = 0, // 0=New, 1=Learning, 2=Mastered
+    val intervalDays: Int = 0,
+    val easeFactor: Float = 2.5f,
+    val repetitions: Int = 0,
+    val nextReviewEpochDay: Long = 0L
 )
 
 data class PlaylistVideo(
@@ -108,6 +112,12 @@ object StudyRepository {
 
     var isSessionActive by mutableStateOf(false)
     var isStrictMode by mutableStateOf(false)
+    var strictPinHash by mutableStateOf("")
+    var strictPinSalt by mutableStateOf("")
+    var hapticsEnabled by mutableStateOf(true)
+    var examDateIso by mutableStateOf("2027-02-15")
+    var isSingleSubjectMode by mutableStateOf(false)
+    var focusTargetSubject by mutableStateOf("Mathematics")
     var blockReelsAndShorts by mutableStateOf(true)
     var hideShorts by mutableStateOf(true)
     var showVideoPlaylist by mutableStateOf(true)
@@ -145,6 +155,7 @@ object StudyRepository {
     val watchHistory = mutableStateListOf<WatchHistoryItem>()
     val playlistTargets = mutableStateListOf<PlaylistTarget>()
     val videoProgressMap = mutableStateMapOf<String, Int>()
+    val videoPositionSecondsMap = mutableStateMapOf<String, Int>()
     val subjectMinutes = mutableStateMapOf<String, Int>()
     val videoNotes = mutableStateListOf<VideoNoteTag>()
     val videoScreenshots = mutableStateListOf<VideoScreenshot>()
@@ -202,4 +213,49 @@ object StudyRepository {
         } else {
             listOf("Physics", "Chemistry", "Mathematics", "Biology", "English")
         }
+
+    fun currentEpochDay(): Long = System.currentTimeMillis() / 86_400_000L
+
+    fun getDaysUntilExam(): Int? {
+        return try {
+            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            sdf.isLenient = false
+            val target = sdf.parse(examDateIso.trim()) ?: return null
+            val diffMs = target.time - System.currentTimeMillis()
+            ((diffMs / 86_400_000L) + 1).toInt().coerceAtLeast(0)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun hasStrictPin(): Boolean = strictPinHash.isNotBlank() && strictPinSalt.isNotBlank()
+
+    fun applySm2Review(card: FlashcardItem, quality: Int): FlashcardItem {
+        // quality: 1=Again, 3=Hard, 4=Good, 5=Mastered
+        val today = currentEpochDay()
+        if (quality < 3) {
+            return card.copy(
+                masteryLevel = 1,
+                repetitions = 0,
+                intervalDays = 1,
+                nextReviewEpochDay = today + 1
+            )
+        }
+        val newReps = card.repetitions + 1
+        val newInterval = when (newReps) {
+            1 -> if (quality == 3) 1 else 2
+            2 -> if (quality == 3) 3 else 6
+            else -> kotlin.math.round(card.intervalDays.coerceAtLeast(1) * card.easeFactor).toInt().coerceAtLeast(2)
+        }
+        val efDelta = 0.1f - (5 - quality) * (0.08f + (5 - quality) * 0.02f)
+        val newEf = (card.easeFactor + efDelta).coerceIn(1.3f, 3.0f)
+        val newMastery = if (newReps >= 2 || quality == 5) 2 else 1
+        return card.copy(
+            masteryLevel = newMastery,
+            repetitions = newReps,
+            intervalDays = newInterval,
+            easeFactor = newEf,
+            nextReviewEpochDay = today + newInterval
+        )
+    }
 }

@@ -1,12 +1,14 @@
-# ApexStudy v7.0 — by Ka17aan Apps
+# ApexStudy v8.0 (Offline Pro Edition) — by Ka17aan Apps
 
 Developed by **Kaishan Khan** (Instagram: [@ka17aan](https://www.instagram.com/ka17aan))
 
-## What's New in v7.0 (SaaS Edition):
-- **Rebranded SaaS Identity**: New geometric ApexStudy vector logo, Nordic Slate & Obsidian Studio themes, and unified hairline-bordered card components (`SaasCard`, `MetricPill`, `SegmentedTabBar`).
-- **Security & Build Hardening**: R8 minification & resource shrinking enabled in release builds, `usesCleartextTraffic="false"`, ProGuard `@JavascriptInterface` rules, WebView Safe Browsing + `DisposableEffect` cleanup, and JSON-based `StudyPrefs` (eliminating delimiter injection).
-- **Focus Cockpit & Studio Audio**: Subject-tagged focus sessions, editable daily goal, 5-minute break mode, zero-allocation XorShift64 DSP engine with volume slider, and new **Alpha Binaural** soundscape.
-- **Streak & Analytics Engine**: Automatic midnight day-rollover, consecutive-day streak tracking, XP Rank & Level system, per-subject focus breakdown, and one-tap Share Study Report.
-- **Upgraded Recall & Board PDF Engine**: Real `SyllabusCatalog` MCQs & formulas embedded into generated Board Practice Papers with an **Answer Key & Quick Reference** page, accurate `Paint.measureText()` wrapping, formula search, quiz accuracy tracker, and spaced-repetition custom flashcard creator.
-- **Distraction-Free YouTube Player Fixes**: Fixed `PlayerBridge` video ID tracking with `rememberUpdatedState`, added `1.0x–2.0x` playback speed controls, auto-captured timestamps for notes, and proper `HttpURLConnection.disconnect()` cleanup.
-- **Custom App Blocker**: Persists all app toggles and lets you add any installed launcher app to the Focus Shield.
+## What's New in v8.0 (100% Offline SaaS Pro):
+- **Strict Mode 4-Digit PIN Lock (`SecurityUtils.kt`)**: Salted **SHA-256** offline PIN hashing required to unlock/pause Strict Mode sessions.
+- **Verified Local Backup & Restore (`BackupManager.kt`)**: One-tap full JSON export & restore via Android Storage Access Framework with **SHA-256 checksum integrity verification**.
+- **Board Exam Countdown & Smart Study Pace**: Set your target CBSE/BSEB exam date to automatically see **days remaining** and **recommended chapters/day pace** on both Focus and Syllabus screens.
+- **SM-2 Spaced Repetition Flashcards**: Real SM-2 scheduling algorithm (`Again`, `Hard`, `Good`, `Master`) with **Due Today** queue and dynamic next-review intervals.
+- **Exact Video Resume & Mini Quick Notes Drawer**: Remembers exact last playback second (`start=` resume) and lets you jot timestamped notes inline while watching without interrupting playback.
+- **Haptic & Chime Feedback (`FeedbackHelper.kt`)**: Subtle native vibration & completion chimes with an on/off toggle in Focus Cockpit.
+- **Dark Mode System Bars (`values-night/themes.xml`)**: Matches the Obsidian Studio palette seamlessly.
+- **YouTube Error 152 Fix & Cached Video Thumbnails**: Clean WebView User-Agent, `youtube-nocookie.com/embed/` iframe, direct in-app fallback button, and `LruCache`-backed video banners.
+- **In-App PDF Viewer (`InAppPdfViewer.kt`)**: Opens generated Board Practice Papers (with Answer Keys) directly inside the app via `PdfRenderer`.

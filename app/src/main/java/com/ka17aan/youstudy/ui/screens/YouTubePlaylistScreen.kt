@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.*
 import com.ka17aan.youstudy.service.StudyReminderReceiver
+import com.ka17aan.youstudy.ui.components.YouTubeThumbnailBanner
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,6 +107,9 @@ fun YouTubePlaylistScreen() {
     var currentVideoSeconds by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var embedErrorCode by remember { mutableIntStateOf(0) }
+    var useDirectFallback by remember { mutableStateOf(false) }
+    var quickNoteText by remember { mutableStateOf("") }
+    var showQuickNoteDrawer by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -132,6 +136,7 @@ fun YouTubePlaylistScreen() {
 
     fun openVideoAndRecordHistory(video: PlaylistVideo) {
         embedErrorCode = 0
+        useDirectFallback = false
         playingVideo = video
         StudyRepository.lastWatchedVideoTitle = video.title
         if (!StudyRepository.videoProgressMap.containsKey(video.videoId)) {
@@ -389,6 +394,7 @@ fun YouTubePlaylistScreen() {
                         IconButton(onClick = {
                             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             isLandscapeMode = false
+                            StudyPrefs.saveStats(context)
                             try { webViewRef?.destroy() } catch (_: Exception) {}
                             webViewRef = null
                             playingVideo = null
@@ -416,6 +422,7 @@ fun YouTubePlaylistScreen() {
                                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                                     settings.safeBrowsingEnabled = true
                                 }
+                                settings.userAgentString = settings.userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
                                 webViewRef = this
                                 addJavascriptInterface(PlayerBridge(
                                     onProgressUpdate = { pct, sec ->
@@ -424,6 +431,9 @@ fun YouTubePlaylistScreen() {
                                         val prev = StudyRepository.videoProgressMap[activeId] ?: 0
                                         if (pct > prev) {
                                             StudyRepository.videoProgressMap[activeId] = pct
+                                        }
+                                        if (sec > 3) {
+                                            StudyRepository.videoPositionSecondsMap[activeId] = sec
                                         }
                                         if (pct >= 80 && !StudyRepository.watchedVideoIds.contains(activeId)) {
                                             StudyRepository.watchedVideoIds.add(activeId)
@@ -474,13 +484,13 @@ fun YouTubePlaylistScreen() {
                                     }
                                 }
                                 lastLoadedVideoId = vid.videoId
-                                loadDataWithBaseURL("https://www.youtube.com", buildCleanEmbedHtml(vid.videoId), "text/html", "UTF-8", null)
+                                loadDataWithBaseURL("https://www.apexstudy.ka17aan.app/", buildCleanEmbedHtml(vid.videoId, StudyRepository.videoPositionSecondsMap[vid.videoId] ?: 0), "text/html", "UTF-8", null)
                             }
                         },
                         update = { webView ->
                             if (lastLoadedVideoId != vid.videoId) {
                                 lastLoadedVideoId = vid.videoId
-                                webView.loadDataWithBaseURL("https://www.youtube.com", buildCleanEmbedHtml(vid.videoId), "text/html", "UTF-8", null)
+                                webView.loadDataWithBaseURL("https://www.apexstudy.ka17aan.app/", buildCleanEmbedHtml(vid.videoId, StudyRepository.videoPositionSecondsMap[vid.videoId] ?: 0), "text/html", "UTF-8", null)
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(220.dp)
@@ -488,25 +498,50 @@ fun YouTubePlaylistScreen() {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (embedErrorCode != 0) {
+                    if (embedErrorCode != 0 && !useDirectFallback) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = colors.danger.copy(alpha = 0.14f),
+                            color = colors.danger.copy(alpha = 0.12f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 8.dp)
-                                .clickable {
-                                    val url = "https://www.youtube.com/watch?v=${vid.videoId}"
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                }
                         ) {
-                            Text(
-                                text = "Creator disabled in-app embed (Error $embedErrorCode). Tap here to watch on YouTube.",
-                                color = colors.danger,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(10.dp)
-                            )
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Embed restricted (Error $embedErrorCode). Play via Direct In-App Mode or YouTube:",
+                                    color = colors.danger,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            useDirectFallback = true
+                                            webViewRef?.loadUrl(
+                                                "https://m.youtube.com/watch?v=${vid.videoId}",
+                                                mapOf("Referer" to "https://www.apexstudy.ka17aan.app/")
+                                            )
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("Play In-App", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val url = "https://www.youtube.com/watch?v=${vid.videoId}"
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("Open YouTube", fontSize = 10.sp, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -538,9 +573,62 @@ fun YouTubePlaylistScreen() {
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (showQuickNoteDrawer) colors.accent else colors.elevated,
+                            modifier = Modifier.clickable { showQuickNoteDrawer = !showQuickNoteDrawer }
+                        ) {
+                            Text(
+                                text = "Note Pad",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (showQuickNoteDrawer) Color.White else colors.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
+
+                    // Inline Mini Quick Notes Drawer (write notes while watching!)
+                    if (showQuickNoteDrawer) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(shape = RoundedCornerShape(12.dp), color = colors.elevated, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val mm = currentVideoSeconds / 60
+                                val ss = currentVideoSeconds % 60
+                                val tsStr = String.format(Locale.US, "%02d:%02d", mm, ss)
+                                Text("Quick Note @ $tsStr", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = quickNoteText,
+                                        onValueChange = { quickNoteText = it },
+                                        placeholder = { Text("Write formula / key point...", fontSize = 11.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        enabled = quickNoteText.isNotBlank(),
+                                        onClick = {
+                                            StudyRepository.videoNotes.add(
+                                                0,
+                                                VideoNoteTag(vid.videoId, vid.title, tsStr, "Quick Note", quickNoteText.trim())
+                                            )
+                                            StudyRepository.focusXp += 5
+                                            StudyPrefs.saveStats(context)
+                                            quickNoteText = ""
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("Save", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     val matchingPlaylist = remember(vid.videoId, vid.playlistId, vid.playlistTitle, visiblePlaylistVideos.size) {
                         if (vid.playlistId.isNotBlank()) {
@@ -798,11 +886,11 @@ fun YouTubePlaylistScreen() {
                                 }
                         ) {
                             Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(shape = RoundedCornerShape(10.dp), color = colors.elevated, modifier = Modifier.size(40.dp)) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = colors.primary)
-                                    }
-                                }
+                                YouTubeThumbnailBanner(
+                                    videoId = item.videoId,
+                                    duration = item.duration,
+                                    modifier = Modifier.width(104.dp).height(60.dp)
+                                )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.title, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -983,14 +1071,20 @@ fun YouTubePlaylistScreen() {
     }
 }
 
-private fun buildCleanEmbedHtml(rawVideoId: String): String {
+private fun buildCleanEmbedHtml(rawVideoId: String, startSeconds: Int = 0): String {
+    val safeStart = startSeconds.coerceAtLeast(0)
     val videoId = if (Regex("^[A-Za-z0-9_-]{11}$").matches(rawVideoId)) rawVideoId else ""
-    return "<html><head><meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0'>" +
-        "<style>html,body,#player{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}</style></head>" +
-        "<body><div id='player'></div><script src='https://www.youtube.com/iframe_api'></script>" +
-        "<script>var player;function onYouTubeIframeAPIReady(){player=new YT.Player('player',{width:'100%',height:'100%',videoId:'" +
-        videoId +
-        "',playerVars:{'rel':0,'modestbranding':1,'iv_load_policy':3,'playsinline':1,'enablejsapi':1,'origin':'https://www.youtube.com'},events:{'onReady':function(){setInterval(function(){if(player&&player.getDuration){var dur=player.getDuration();var cur=player.getCurrentTime();if(dur>0){var pct=Math.round((cur/dur)*100);if(window.AndroidBridge){window.AndroidBridge.onProgress(pct, Math.floor(cur));}}}},2000);},'onError':function(e){if(window.AndroidBridge&&window.AndroidBridge.onError){window.AndroidBridge.onError(e.data||150);}}}});}</script>" +
+    return "<!DOCTYPE html><html><head>" +
+        "<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0'>" +
+        "<meta name='referrer' content='strict-origin-when-cross-origin'>" +
+        "<style>html,body,iframe,#player{margin:0;padding:0;width:100%;height:100%;background:#000;border:0;overflow:hidden;}</style>" +
+        "</head><body>" +
+        "<iframe id='player' src='https://www.youtube-nocookie.com/embed/" + videoId +
+        "?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1&start=" + safeStart + "' " +
+        "referrerpolicy='strict-origin-when-cross-origin' " +
+        "allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen' allowfullscreen></iframe>" +
+        "<script src='https://www.youtube.com/iframe_api'></script>" +
+        "<script>var player;function onYouTubeIframeAPIReady(){try{player=new YT.Player('player',{events:{'onReady':function(){setInterval(function(){if(player&&player.getDuration){var dur=player.getDuration();var cur=player.getCurrentTime();if(dur>0){var pct=Math.round((cur/dur)*100);if(window.AndroidBridge){window.AndroidBridge.onProgress(pct,Math.floor(cur));}}}},2000);},'onError':function(e){if(window.AndroidBridge&&window.AndroidBridge.onError){window.AndroidBridge.onError(e.data||152);}}}});}catch(err){}}</script>" +
         "</body></html>"
 }
 

@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ka17aan.youstudy.data.*
+import com.ka17aan.youstudy.audio.FeedbackHelper
 import com.ka17aan.youstudy.service.StudyReminderReceiver
 import com.ka17aan.youstudy.ui.components.MetricPill
 import com.ka17aan.youstudy.ui.components.SaasCard
@@ -43,6 +45,8 @@ fun PlannerAnalyticsScreen() {
 
     var newTaskTitle by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showExamDateDialog by remember { mutableStateOf(false) }
+    var examDateInput by remember { mutableStateOf(StudyRepository.examDateIso) }
 
     val classChapters = remember(StudyRepository.selectedClass, StudyRepository.selectedBoard, syllabusQuery) {
         SyllabusCatalog.chapters.filter {
@@ -55,6 +59,36 @@ fun PlannerAnalyticsScreen() {
         }
     }
     val groupedChapters = remember(classChapters) { classChapters.groupBy { it.subject } }
+
+    if (showExamDateDialog) {
+        AlertDialog(
+            onDismissRequest = { showExamDateDialog = false },
+            containerColor = colors.card,
+            title = { Text("Set Board Exam Date", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = examDateInput,
+                    onValueChange = { examDateInput = it },
+                    label = { Text("YYYY-MM-DD (e.g. 2027-02-15)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val trimmed = examDateInput.trim()
+                    if (Regex("^\d{4}-\d{2}-\d{2}$").matches(trimmed)) {
+                        StudyRepository.examDateIso = trimmed
+                        StudyPrefs.saveStats(context)
+                        FeedbackHelper.tick(context)
+                        showExamDateDialog = false
+                    }
+                }) { Text("Save Date", color = colors.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExamDateDialog = false }) { Text("Cancel", color = colors.textSecondary) }
+            }
+        )
+    }
 
     if (showAddDialog) {
         AlertDialog(
@@ -154,7 +188,7 @@ fun PlannerAnalyticsScreen() {
         Spacer(modifier = Modifier.height(14.dp))
 
         SegmentedTabBar(
-            tabs = listOf("Syllabus", "Daily Target", "Analytics"),
+            tabs = listOf("Syllabus", "Roadmap", "Target", "Analytics"),
             selectedIndex = activeSubTab,
             onSelect = { activeSubTab = it }
         )
@@ -163,9 +197,11 @@ fun PlannerAnalyticsScreen() {
 
         when (activeSubTab) {
             0 -> {
-                val allForClass = SyllabusCatalog.chapters.filter {
-                    it.className == StudyRepository.selectedClass &&
-                        (it.board == "BOTH" || it.board == StudyRepository.selectedBoard)
+                val allForClass = remember(StudyRepository.selectedClass, StudyRepository.selectedBoard) {
+                    SyllabusCatalog.chapters.filter {
+                        it.className == StudyRepository.selectedClass &&
+                            (it.board == "BOTH" || it.board == StudyRepository.selectedBoard)
+                    }
                 }
                 val doneCount = allForClass.count { StudyRepository.completedChapterIds.contains(it.id) }
                 val pct = if (allForClass.isNotEmpty()) (doneCount * 100) / allForClass.size else 0
@@ -189,6 +225,47 @@ fun PlannerAnalyticsScreen() {
                     }
                 }
 
+                val daysLeft = StudyRepository.getDaysUntilExam()
+                val remainingChapters = (allForClass.size - doneCount).coerceAtLeast(0)
+                Spacer(modifier = Modifier.height(10.dp))
+                SaasCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (daysLeft != null) "Board Exam in $daysLeft Days" else "Set Board Exam Date",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = colors.primary
+                            )
+                            Text(
+                                text = if (daysLeft != null && daysLeft > 0 && remainingChapters > 0) {
+                                    val perDay = kotlin.math.ceil(remainingChapters.toDouble() / daysLeft.toDouble()).toInt().coerceAtLeast(1)
+                                    val paceText = if (remainingChapters <= daysLeft) {
+                                        "1 chapter every ${(daysLeft / remainingChapters).coerceAtLeast(1)} day(s)"
+                                    } else {
+                                        "$perDay chapters/day"
+                                    }
+                                    "Smart Pace: $paceText • $remainingChapters chapters left"
+                                } else {
+                                    "Target Date: ${StudyRepository.examDateIso}"
+                                },
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                        TextButton(onClick = {
+                            examDateInput = StudyRepository.examDateIso
+                            showExamDateDialog = true
+                        }) {
+                            Text("Edit", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
@@ -205,7 +282,7 @@ fun PlannerAnalyticsScreen() {
 
                 groupedChapters.forEach { (subject, chList) ->
                     val subjDone = chList.count { StudyRepository.completedChapterIds.contains(it.id) }
-                    val isExpanded = expandedSubjects[subject] ?: true
+                    val isExpanded = expandedSubjects[subject] ?: false
 
                     SaasCard(
                         modifier = Modifier
@@ -252,6 +329,7 @@ fun PlannerAnalyticsScreen() {
                                                     else {
                                                         StudyRepository.completedChapterIds.add(ch.id)
                                                         StudyRepository.focusXp += 30
+                                                        FeedbackHelper.success(context, playChime = false)
                                                     }
                                                     StudyPrefs.saveStats(context)
                                                 }) {
@@ -269,7 +347,7 @@ fun PlannerAnalyticsScreen() {
                                                     val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
                                                     StudyRepository.studyTasks.add(StudyTask(nextId, ch.chapterName, ch.subject, 45))
                                                     StudyPrefs.saveStats(context)
-                                                    activeSubTab = 1
+                                                    activeSubTab = 2
                                                 }) {
                                                     Text("+Target", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                 }
@@ -284,6 +362,231 @@ fun PlannerAnalyticsScreen() {
             }
 
             1 -> {
+                val allClassChapters = remember(StudyRepository.selectedClass, StudyRepository.selectedBoard) {
+                    SyllabusCatalog.chapters.filter {
+                        it.className == StudyRepository.selectedClass &&
+                            (it.board == "BOTH" || it.board == StudyRepository.selectedBoard)
+                    }
+                }
+                val subjectOptions = remember(allClassChapters) {
+                    allClassChapters.map { it.subject }.distinct()
+                }
+                val activeSubject = if (subjectOptions.contains(StudyRepository.focusTargetSubject)) {
+                    StudyRepository.focusTargetSubject
+                } else {
+                    subjectOptions.firstOrNull() ?: StudyRepository.focusTargetSubject
+                }
+                val roadmapChapters = remember(allClassChapters, StudyRepository.isSingleSubjectMode, activeSubject) {
+                    if (StudyRepository.isSingleSubjectMode) allClassChapters.filter { it.subject == activeSubject }
+                    else allClassChapters
+                }
+                val daysLeft = (StudyRepository.getDaysUntilExam() ?: 30).coerceAtLeast(1)
+                val roadmapItems = remember(
+                    roadmapChapters,
+                    StudyRepository.completedChapterIds.size,
+                    daysLeft
+                ) {
+                    RoadmapPlanner.buildRoadmap(
+                        chapters = roadmapChapters,
+                        completedIds = StudyRepository.completedChapterIds.toSet(),
+                        totalDaysLeft = daysLeft
+                    )
+                }
+
+                SaasCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Exam Preparation Mode", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.textPrimary)
+                                Text(
+                                    if (StudyRepository.isSingleSubjectMode) "Compartment / Improvement focus on 1 subject"
+                                    else "Full board syllabus roadmap",
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary
+                                )
+                            }
+                            TextButton(onClick = {
+                                examDateInput = StudyRepository.examDateIso
+                                showExamDateDialog = true
+                            }) {
+                                Text("$daysLeft days • Edit", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (!StudyRepository.isSingleSubjectMode) colors.primary else colors.elevated,
+                                modifier = Modifier.weight(1f).clickable {
+                                    StudyRepository.isSingleSubjectMode = false
+                                    StudyPrefs.saveStats(context)
+                                    FeedbackHelper.tick(context)
+                                }
+                            ) {
+                                Text(
+                                    "All Subjects",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (!StudyRepository.isSingleSubjectMode) Color.White else colors.textPrimary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (StudyRepository.isSingleSubjectMode) colors.primary else colors.elevated,
+                                modifier = Modifier.weight(1f).clickable {
+                                    StudyRepository.isSingleSubjectMode = true
+                                    StudyRepository.focusTargetSubject = activeSubject
+                                    StudyRepository.activeFocusSubject = activeSubject
+                                    StudyPrefs.saveStats(context)
+                                    FeedbackHelper.tick(context)
+                                }
+                            ) {
+                                Text(
+                                    "Single Subject",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (StudyRepository.isSingleSubjectMode) Color.White else colors.textPrimary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+
+                        if (StudyRepository.isSingleSubjectMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                subjectOptions.forEach { subj ->
+                                    FilterChip(
+                                        selected = activeSubject == subj,
+                                        onClick = {
+                                            StudyRepository.focusTargetSubject = subj
+                                            StudyRepository.activeFocusSubject = subj
+                                            StudyPrefs.saveStats(context)
+                                            FeedbackHelper.tick(context)
+                                        },
+                                        label = { Text(subj, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                SectionLabel(
+                    if (StudyRepository.isSingleSubjectMode) "$activeSubject Smart Roadmap"
+                    else "Complete Smart Roadmap"
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                roadmapItems.forEach { item ->
+                    val ch = item.chapter
+                    val badgeColor = when {
+                        item.isDone -> colors.success
+                        item.isRevisionBlock -> colors.warning
+                        item.isCurrent -> colors.primary
+                        else -> colors.elevated
+                    }
+                    val badgeTextColor = if (item.isDone || item.isRevisionBlock || item.isCurrent) Color.White else colors.textPrimary
+
+                    SaasCard(
+                        cornerRadius = 14.dp,
+                        containerColor = if (item.isCurrent) colors.primary.copy(alpha = 0.06f) else colors.card,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Surface(shape = RoundedCornerShape(8.dp), color = badgeColor) {
+                                        Text(
+                                            text = if (item.isDone) "✓" else if (item.isRevisionBlock) "REV" else "#${item.order}",
+                                            color = badgeTextColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = ch.chapterName,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                }
+                                if (!item.isDone) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = colors.elevated
+                                    ) {
+                                        Text(
+                                            text = "${item.startDateLabel} – ${item.endDateLabel}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.accent,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(item.phaseLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
+                            if (!item.isDone && !item.isRevisionBlock) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${item.allocatedDays} day(s) • ${ch.subject}",
+                                        fontSize = 10.sp,
+                                        color = colors.textSecondary
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                StudyRepository.completedChapterIds.add(ch.id)
+                                                StudyRepository.focusXp += 30
+                                                StudyPrefs.saveStats(context)
+                                                FeedbackHelper.success(context, playChime = false)
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("Mark Done", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
+                                                StudyRepository.studyTasks.add(StudyTask(nextId, ch.chapterName, ch.subject, 60))
+                                                StudyPrefs.saveStats(context)
+                                                FeedbackHelper.tick(context)
+                                                activeSubTab = 2
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("+Today", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.accent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> {
                 SaasCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Daily Study Target", fontWeight = FontWeight.Bold, color = colors.textPrimary)

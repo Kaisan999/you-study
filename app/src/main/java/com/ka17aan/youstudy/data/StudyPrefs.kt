@@ -51,6 +51,16 @@ object StudyPrefs {
             }
         }
 
+        // Video resume positions map
+        val rawPos = p.getString("video_positions_json", "") ?: ""
+        StudyRepository.videoPositionSecondsMap.clear()
+        if (rawPos.trimStart().startsWith("{")) {
+            try {
+                val obj = JSONObject(rawPos)
+                obj.keys().forEach { k -> StudyRepository.videoPositionSecondsMap[k] = obj.optInt(k, 0) }
+            } catch (_: Exception) {}
+        }
+
         // Subject minutes map
         val rawSubj = p.getString("subject_minutes_json", "") ?: ""
         StudyRepository.subjectMinutes.clear()
@@ -69,6 +79,12 @@ object StudyPrefs {
         StudyRepository.dailyGoalMinutes = p.getInt("daily_goal", 120)
         StudyRepository.pickupsBlocked = p.getInt("pickups_blocked", 0)
         StudyRepository.isStrictMode = p.getBoolean("strict_mode", false)
+        StudyRepository.strictPinHash = p.getString("strict_pin_hash", "") ?: ""
+        StudyRepository.strictPinSalt = p.getString("strict_pin_salt", "") ?: ""
+        StudyRepository.hapticsEnabled = p.getBoolean("haptics_enabled", true)
+        StudyRepository.examDateIso = p.getString("exam_date_iso", "2027-02-15") ?: "2027-02-15"
+        StudyRepository.isSingleSubjectMode = p.getBoolean("single_subject_mode", false)
+        StudyRepository.focusTargetSubject = p.getString("focus_target_subject", "Mathematics") ?: "Mathematics"
         StudyRepository.blockReelsAndShorts = p.getBoolean("block_reels", true)
         StudyRepository.hideShorts = p.getBoolean("hide_shorts", true)
         StudyRepository.showVideoPlaylist = p.getBoolean("show_video_playlist", true)
@@ -305,7 +321,7 @@ object StudyPrefs {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     StudyRepository.flashcards.add(
-                        FlashcardItem(o.optString("front"), o.optString("back"), o.optString("subject"), o.optString("targetClass"), o.optInt("mastery", 0))
+                        FlashcardItem(o.optString("front"), o.optString("back"), o.optString("subject"), o.optString("targetClass"), o.optInt("mastery", 0), o.optInt("intervalDays", 0), o.optDouble("easeFactor", 2.5).toFloat(), o.optInt("repetitions", 0), o.optLong("nextReviewEpochDay", 0L))
                     )
                 }
             } catch (_: Exception) {}
@@ -434,11 +450,18 @@ object StudyPrefs {
                     put("subject", it.subject)
                     put("targetClass", it.targetClass)
                     put("mastery", it.masteryLevel)
+                    put("intervalDays", it.intervalDays)
+                    put("easeFactor", it.easeFactor.toDouble())
+                    put("repetitions", it.repetitions)
+                    put("nextReviewEpochDay", it.nextReviewEpochDay)
                 })
             }
         }
         val progJson = JSONObject().apply {
             StudyRepository.videoProgressMap.forEach { (k, v) -> put(k, v) }
+        }
+        val posJson = JSONObject().apply {
+            StudyRepository.videoPositionSecondsMap.forEach { (k, v) -> put(k, v) }
         }
         val subjJson = JSONObject().apply {
             StudyRepository.subjectMinutes.forEach { (k, v) -> put(k, v) }
@@ -458,6 +481,13 @@ object StudyPrefs {
             putFloat("audio_volume", StudyRepository.audioVolume)
             putBoolean("sync_audio_timer", StudyRepository.syncAudioWithTimer)
             putBoolean("strict_mode", StudyRepository.isStrictMode)
+            putString("strict_pin_hash", StudyRepository.strictPinHash)
+            putString("strict_pin_salt", StudyRepository.strictPinSalt)
+            putBoolean("haptics_enabled", StudyRepository.hapticsEnabled)
+            putString("exam_date_iso", StudyRepository.examDateIso)
+            putBoolean("single_subject_mode", StudyRepository.isSingleSubjectMode)
+            putString("focus_target_subject", StudyRepository.focusTargetSubject)
+            putString("video_positions_json", posJson.toString())
             putBoolean("block_reels", StudyRepository.blockReelsAndShorts)
             putBoolean("hide_shorts", StudyRepository.hideShorts)
             putBoolean("show_video_playlist", StudyRepository.showVideoPlaylist)

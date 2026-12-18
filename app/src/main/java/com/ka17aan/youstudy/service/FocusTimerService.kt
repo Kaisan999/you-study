@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import com.ka17aan.youstudy.MainActivity
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.audio.AmbientAudioEngine
+import com.ka17aan.youstudy.audio.FeedbackHelper
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.data.TimerMode
@@ -132,6 +133,7 @@ class FocusTimerService : Service() {
                             AmbientAudioEngine.stop()
                             StudyRepository.isAudioPlaying = false
                         }
+                        FeedbackHelper.success(applicationContext, playChime = true)
                         updateNotification("Session Complete! +${completedMins * 2} XP earned")
                         try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
                         stopSelf()

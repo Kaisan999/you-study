@@ -10,40 +10,36 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TipsAndUpdates
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import java.util.Locale
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ka17aan.youstudy.data.PlaylistVideo
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
-import com.ka17aan.youstudy.data.PlaylistVideo
+import com.ka17aan.youstudy.data.TimerMode
 import com.ka17aan.youstudy.service.ScreenshotObserver
 import com.ka17aan.youstudy.service.StudyReminderReceiver
 import com.ka17aan.youstudy.ui.screens.*
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 import com.ka17aan.youstudy.ui.theme.YouStudyTheme
+import java.util.Locale
 
 enum class NavTab(val label: String, val iconRes: Int) {
     FOCUS("Focus", R.drawable.ic_nav_focus),
@@ -102,30 +98,66 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         containerColor = colors.bg,
                         bottomBar = {
-                            NavigationBar(containerColor = colors.card) {
-                                NavTab.entries.forEach { tab ->
-                                    NavigationBarItem(
-                                        selected = currentTab == tab && !showBlockerPage,
-                                        onClick = {
-                                            showBlockerPage = false
-                                            currentTab = tab
-                                        },
-                                        icon = {
-                                            Icon(
-                                                painter = painterResource(id = tab.iconRes),
-                                                contentDescription = tab.label,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        },
-                                        label = { Text(tab.label) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = colors.primary,
-                                            selectedTextColor = colors.primary,
-                                            unselectedIconColor = colors.textSecondary,
-                                            unselectedTextColor = colors.textSecondary,
-                                            indicatorColor = colors.elevated
-                                        )
-                                    )
+                            Surface(
+                                color = colors.card,
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column {
+                                    HorizontalDivider(color = colors.border, thickness = 1.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .height(64.dp)
+                                            .padding(horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceAround,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        NavTab.entries.forEach { tab ->
+                                            val selected = currentTab == tab && !showBlockerPage
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null
+                                                    ) {
+                                                        showBlockerPage = false
+                                                        currentTab = tab
+                                                    }
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(
+                                                            if (selected) colors.primary.copy(alpha = 0.14f)
+                                                            else Color.Transparent
+                                                        )
+                                                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = tab.iconRes),
+                                                        contentDescription = tab.label,
+                                                        tint = if (selected) colors.primary else colors.textSecondary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = tab.label,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) colors.primary else colors.textSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -134,95 +166,121 @@ class MainActivity : ComponentActivity() {
                         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                             if (StudyRepository.isSessionActive && currentTab != NavTab.FOCUS) {
                                 val rem = StudyRepository.remainingSeconds
-                                val bannerTime = if (StudyRepository.timerMode == com.ka17aan.youstudy.data.TimerMode.STOPWATCH) {
+                                val bannerTime = if (StudyRepository.timerMode == TimerMode.STOPWATCH) {
                                     String.format(Locale.US, "%02d:%02d", StudyRepository.elapsedSeconds / 60, StudyRepository.elapsedSeconds % 60)
                                 } else {
                                     String.format(Locale.US, "%02d:%02d left", rem / 60, rem % 60)
                                 }
                                 Surface(
                                     color = colors.primary,
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                         .clickable {
                                             showBlockerPage = false
                                             currentTab = NavTab.FOCUS
                                         }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF34D399))
+                                            )
                                             Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = "Focus Active • ${StudyRepository.activeFocusSubject} • $bannerTime",
                                                 color = Color.White,
-                                                fontSize = 12.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        Text("Open", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Open", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             } else if (showPromoBanner && !StudyRepository.isSessionActive) {
                                 val remGoal = (StudyRepository.dailyGoalMinutes - StudyRepository.todayMinutesStudied).coerceAtLeast(0)
                                 Surface(
-                                    color = colors.elevated,
-                                    modifier = Modifier.fillMaxWidth()
+                                    color = colors.card,
+                                    shape = RoundedCornerShape(12.dp),
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                            Icon(Icons.Rounded.TipsAndUpdates, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = colors.primary.copy(alpha = 0.12f),
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Rounded.TipsAndUpdates, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(10.dp))
                                             Text(
                                                 text = if (remGoal > 0) "Daily Goal: $remGoal min left • ${StudyRepository.selectedClass} (${StudyRepository.selectedBoard})"
-                                                else "Daily Goal Complete! ${StudyRepository.streakDays}d Streak active",
+                                                else "Goal Complete! ${StudyRepository.streakDays}d Streak active",
                                                 color = colors.textPrimary,
                                                 fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
                                             )
                                         }
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Dismiss Banner",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .clickable { showPromoBanner = false }
-                                        )
+                                        IconButton(
+                                            onClick = { showPromoBanner = false },
+                                            modifier = Modifier.size(22.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Dismiss Banner",
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
+
                             Box(modifier = Modifier.weight(1f)) {
-                            if (showBlockerPage) {
-                                BlockerScreen(
-                                    onOpenSetup = { showSetupDialog = true },
-                                    onBack = { showBlockerPage = false }
-                                )
-                            } else {
-                                AnimatedContent(
-                                    targetState = currentTab,
-                                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) },
-                                    label = "screen_transition"
-                                ) { tab ->
-                                    when (tab) {
-                                        NavTab.FOCUS -> FocusTimerScreen(
-                                            onOpenSetup = { showSetupDialog = true },
-                                            onOpenBlocker = { showBlockerPage = true }
-                                        )
-                                        NavTab.PLANNER -> PlannerAnalyticsScreen()
-                                        NavTab.WATCH -> YouTubePlaylistScreen()
-                                        NavTab.RECALL -> QuizUnlockScreen()
-                                        NavTab.ABOUT -> AboutScreen()
+                                if (showBlockerPage) {
+                                    BlockerScreen(
+                                        onOpenSetup = { showSetupDialog = true },
+                                        onBack = { showBlockerPage = false }
+                                    )
+                                } else {
+                                    AnimatedContent(
+                                        targetState = currentTab,
+                                        transitionSpec = { fadeIn(tween(80)) togetherWith fadeOut(tween(60)) },
+                                        label = "screen_transition"
+                                    ) { tab ->
+                                        when (tab) {
+                                            NavTab.FOCUS -> FocusTimerScreen(
+                                                onOpenSetup = { showSetupDialog = true },
+                                                onOpenBlocker = { showBlockerPage = true }
+                                            )
+                                            NavTab.PLANNER -> PlannerAnalyticsScreen()
+                                            NavTab.WATCH -> YouTubePlaylistScreen()
+                                            NavTab.RECALL -> QuizUnlockScreen()
+                                            NavTab.ABOUT -> AboutScreen()
+                                        }
                                     }
                                 }
-                            }
                             }
                         }
                     }
