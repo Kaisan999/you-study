@@ -19,6 +19,7 @@ import com.ka17aan.youstudy.audio.FeedbackHelper
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.data.TimerMode
+import com.ka17aan.youstudy.widget.ApexStudyWidgetProvider
 import kotlinx.coroutines.*
 import java.util.Calendar
 import java.util.Locale
@@ -74,6 +75,7 @@ class FocusTimerService : Service() {
                     StudyRepository.isAudioPlaying = false
                 }
                 StudyPrefs.saveStats(applicationContext)
+                ApexStudyWidgetProvider.updateAllWidgets(applicationContext)
                 try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
                 stopSelf()
             }
@@ -88,6 +90,7 @@ class FocusTimerService : Service() {
                     StudyRepository.isAudioPlaying = true
                 }
                 StudyPrefs.saveStats(applicationContext)
+                ApexStudyWidgetProvider.updateAllWidgets(applicationContext)
                 try {
                     val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -134,6 +137,7 @@ class FocusTimerService : Service() {
                             StudyRepository.isAudioPlaying = false
                         }
                         FeedbackHelper.success(applicationContext, playChime = true)
+                        ApexStudyWidgetProvider.updateAllWidgets(applicationContext)
                         updateNotification("Session Complete! +${completedMins * 2} XP earned")
                         try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
                         stopSelf()

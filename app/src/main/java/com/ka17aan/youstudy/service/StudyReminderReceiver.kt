@@ -13,6 +13,8 @@ import com.ka17aan.youstudy.MainActivity
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
+import com.ka17aan.youstudy.data.UsageStatsHelper
+import com.ka17aan.youstudy.widget.ApexStudyWidgetProvider
 import java.util.Calendar
 
 class StudyReminderReceiver : BroadcastReceiver() {
@@ -23,9 +25,20 @@ class StudyReminderReceiver : BroadcastReceiver() {
             if (StudyRepository.remindersEnabled) {
                 scheduleDailyReminders(context)
             }
+            ApexStudyWidgetProvider.updateAllWidgets(context)
             return
         }
+
+        ApexStudyWidgetProvider.updateAllWidgets(context)
+
         val isTest = intent?.getBooleanExtra("is_test", false) ?: false
+        val isDistractionCheck = intent?.getBooleanExtra("is_distraction_alert", false) ?: false
+
+        if (isDistractionCheck) {
+            sendDistractionAlertNow(context)
+            return
+        }
+
         if (!isTest && !StudyPrefs.isTargetPending(context)) {
             return
         }
@@ -33,6 +46,7 @@ class StudyReminderReceiver : BroadcastReceiver() {
         val studied = StudyPrefs.getTodayStudied(context)
         val goal = StudyPrefs.getDailyGoal(context)
         val remaining = (goal - studied).coerceAtLeast(0)
+        val topDist = UsageStatsHelper.getTopDistraction(context)
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "apex_study_reminder_channel"
@@ -47,16 +61,20 @@ class StudyReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val body = buildString {
+            append("$remaining min left for today's study goal.")
+            if (topDist != null) {
+                append(" Top distraction: ${topDist.appName} (${topDist.minutesToday}m).")
+            }
+            val pSummary = StudyPrefs.getPlaylistTargetSummary(context)
+            if (pSummary.isNotBlank()) append(" • $pSummary")
+        }
+
         val notif = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_you_study_logo)
-            .setContentTitle("ApexStudy • Daily Focus Target Pending")
-            .setContentText(
-                buildString {
-                    append("$remaining min remaining to complete today's study goal.")
-                    val pSummary = StudyPrefs.getPlaylistTargetSummary(context)
-                    if (pSummary.isNotBlank()) append(" • $pSummary")
-                }
-            )
+            .setContentTitle("ApexStudy • Daily Focus Check")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pi)
@@ -67,6 +85,48 @@ class StudyReminderReceiver : BroadcastReceiver() {
 
     companion object {
         private val REMINDER_HOURS = listOf(9 to 0, 13 to 30, 17 to 30, 21 to 0)
+
+        fun sendDistractionAlertNow(context: Context) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "apex_study_distraction_channel"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ch = NotificationChannel(channelId, "Distraction & Screen Time Alerts", NotificationManager.IMPORTANCE_HIGH)
+                nm.createNotificationChannel(ch)
+            }
+
+            val topApps = UsageStatsHelper.getTodayUsage(context, maxItems = 4)
+            val totalDist = topApps.filter { it.isDistraction }.sumOf { it.minutesToday }
+            val studied = StudyPrefs.getTodayStudied(context)
+
+            val message = when {
+                !UsageStatsHelper.hasPermission(context) ->
+                    "Enable Usage Access inside ApexStudy to track distraction apps & daily screen time."
+                topApps.isEmpty() ->
+                    "No heavy distraction usage yet today! Studied: ${studied}m."
+                else -> {
+                    val summary = topApps.joinToString(" • ") { "${it.appName} (${it.minutesToday}m)" }
+                    "Studied: ${studied}m | Distraction: ${totalDist}m\nTop apps today: $summary"
+                }
+            }
+
+            val openIntent = Intent(context, MainActivity::class.java)
+            val pi = PendingIntent.getActivity(
+                context, 205, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notif = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_you_study_logo)
+                .setContentTitle(if (totalDist > 0) "Distraction Alert: ${totalDist}m used today" else "ApexStudy Screen Time Report")
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+
+            nm.notify(2026, notif)
+        }
 
         fun scheduleDailyReminders(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

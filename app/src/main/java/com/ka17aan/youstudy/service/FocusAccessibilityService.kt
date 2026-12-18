@@ -3,6 +3,7 @@ package com.ka17aan.youstudy.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -41,21 +42,36 @@ class FocusAccessibilityService : AccessibilityService() {
 
         val blockedSnapshot = StudyRepository.blockedApps.toList()
         var blockedPkg: String? = blockedSnapshot.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
+        var isFloatingOrPip = false
 
-        if (blockedPkg == null) {
-            for (win in windows) {
-                val root = win.root ?: continue
-                val winPkg = root.packageName?.toString() ?: continue
-                if (winPkg == packageName) continue
+        val displayMetrics = resources.displayMetrics
+        val fullArea = displayMetrics.widthPixels.toLong() * displayMetrics.heightPixels.toLong()
+
+        for (win in windows) {
+            val root = win.root ?: continue
+            val winPkg = root.packageName?.toString() ?: continue
+            if (winPkg == packageName) continue
+
+            val rect = Rect()
+            win.getBoundsInScreen(rect)
+            val winArea = rect.width().toLong() * rect.height().toLong()
+            val isSmallFloating = fullArea > 0L && winArea > 0L && winArea < (fullArea * 0.65)
+
+            if (blockedPkg == null) {
                 val match = blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
                 if (match != null) {
                     blockedPkg = match.packageName
+                    isFloatingOrPip = isSmallFloating
                     break
                 }
                 if (StudyRepository.blockReelsAndShorts && containsShortsOrReels(root)) {
                     blockedPkg = winPkg
+                    isFloatingOrPip = isSmallFloating
                     break
                 }
+            } else if (winPkg == blockedPkg && isSmallFloating) {
+                isFloatingOrPip = true
+                break
             }
         }
 
@@ -83,7 +99,12 @@ class FocusAccessibilityService : AccessibilityService() {
                     blockedSnapshot.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
                 }
 
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                // In Strict Mode or floating PiP windows, force HOME to dismiss PiP cleanly
+                if (StudyRepository.isStrictMode || isFloatingOrPip) {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                } else {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }
 
                 val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
                     addFlags(
@@ -93,6 +114,7 @@ class FocusAccessibilityService : AccessibilityService() {
                     )
                     putExtra("blocked_pkg", blockedPkg)
                     putExtra("blocked_app_name", appLabel)
+                    putExtra("was_pip", isFloatingOrPip)
                 }
                 startActivity(shieldIntent)
             }

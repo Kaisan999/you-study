@@ -22,11 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.service.StudyReminderReceiver
@@ -36,14 +39,30 @@ import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 @Composable
 fun SetupOnboardingDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalStudyColors.current
 
-    var notifGranted by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            } else true
-        )
+    fun checkNotifPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+
+    var notifGranted by remember { mutableStateOf(checkNotifPermission()) }
+    var accessibilityGranted by remember { mutableStateOf(isAccessibilityEnabled(context)) }
+    var usageGranted by remember { mutableStateOf(hasUsageStatsPermission(context)) }
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifGranted = checkNotifPermission()
+                accessibilityGranted = isAccessibilityEnabled(context)
+                usageGranted = hasUsageStatsPermission(context)
+                overlayGranted = Settings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -115,20 +134,38 @@ fun SetupOnboardingDialog(onDismiss: () -> Unit) {
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("3. System Permissions", fontWeight = FontWeight.Bold, color = colors.primary, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("3. System Permissions", fontWeight = FontWeight.Bold, color = colors.primary, fontSize = 12.sp)
+                    Text(
+                        text = "Refresh",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.accent,
+                        modifier = Modifier.clickable {
+                            notifGranted = checkNotifPermission()
+                            accessibilityGranted = isAccessibilityEnabled(context)
+                            usageGranted = hasUsageStatsPermission(context)
+                            overlayGranted = Settings.canDrawOverlays(context)
+                        }
+                    )
+                }
 
                 PermissionActionRow("Notifications (Timer & Reminders)", notifGranted) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-                PermissionActionRow("Accessibility (App & Reels Shield)", isAccessibilityEnabled(context)) {
+                PermissionActionRow("Accessibility (App & Reels Shield)", accessibilityGranted) {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }
-                PermissionActionRow("Usage Access (Screen Analytics)", hasUsageStatsPermission(context)) {
+                PermissionActionRow("Usage Access (Screen Analytics)", usageGranted) {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }
-                PermissionActionRow("Display Over Other Apps", Settings.canDrawOverlays(context)) {
+                PermissionActionRow("Display Over Other Apps", overlayGranted) {
                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
                 }
             }

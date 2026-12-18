@@ -40,6 +40,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.*
 import com.ka17aan.youstudy.service.StudyReminderReceiver
@@ -102,6 +105,7 @@ fun YouTubePlaylistScreen() {
     var playingVideo by remember { mutableStateOf<PlaylistVideo?>(null) }
     val currentPlayingVideo by rememberUpdatedState(playingVideo)
     var isLandscapeMode by remember { mutableStateOf(false) }
+    var isFullscreenDialog by remember { mutableStateOf(false) }
     var lastLoadedVideoId by remember { mutableStateOf("") }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var currentVideoSeconds by remember { mutableIntStateOf(0) }
@@ -382,6 +386,11 @@ fun YouTubePlaylistScreen() {
                             )
                         }
                         IconButton(onClick = {
+                            isFullscreenDialog = true
+                        }) {
+                            Icon(Icons.Rounded.Fullscreen, contentDescription = "Fullscreen", tint = colors.primary)
+                        }
+                        IconButton(onClick = {
                             isLandscapeMode = !isLandscapeMode
                             activity?.requestedOrientation = if (isLandscapeMode) {
                                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -419,6 +428,14 @@ fun YouTubePlaylistScreen() {
                                 settings.allowContentAccess = false
                                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 settings.mediaPlaybackRequiresUserGesture = false
+                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = true
+                                settings.builtInZoomControls = false
+                                settings.displayZoomControls = false
+                                setBackgroundColor(android.graphics.Color.BLACK)
+                                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                                onResume()
+                                resumeTimers()
                                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                                     settings.safeBrowsingEnabled = true
                                 }
@@ -484,17 +501,88 @@ fun YouTubePlaylistScreen() {
                                     }
                                 }
                                 lastLoadedVideoId = vid.videoId
-                                loadDataWithBaseURL("https://www.apexstudy.ka17aan.app/", buildCleanEmbedHtml(vid.videoId, StudyRepository.videoPositionSecondsMap[vid.videoId] ?: 0), "text/html", "UTF-8", null)
+                                loadDataWithBaseURL("https://www.youtube-nocookie.com/", buildCleanEmbedHtml(vid.videoId, StudyRepository.videoPositionSecondsMap[vid.videoId] ?: 0), "text/html", "UTF-8", null)
                             }
                         },
                         update = { webView ->
                             if (lastLoadedVideoId != vid.videoId) {
                                 lastLoadedVideoId = vid.videoId
-                                webView.loadDataWithBaseURL("https://www.apexstudy.ka17aan.app/", buildCleanEmbedHtml(vid.videoId, StudyRepository.videoPositionSecondsMap[vid.videoId] ?: 0), "text/html", "UTF-8", null)
+                                webView.loadDataWithBaseURL("https://www.youtube-nocookie.com/", buildCleanEmbedHtml(vid.videoId, StudyRepository.videoPositionSecondsMap[vid.videoId] ?: 0), "text/html", "UTF-8", null)
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(220.dp)
                     )
+
+                    if (isFullscreenDialog) {
+                        androidx.compose.ui.window.Dialog(
+                            onDismissRequest = {
+                                isFullscreenDialog = false
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            },
+                            properties = androidx.compose.ui.window.DialogProperties(
+                                usePlatformDefaultWidth = false,
+                                decorFitsSystemWindows = false
+                            )
+                        ) {
+                            DisposableEffect(Unit) {
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                activity?.window?.let { win ->
+                                    WindowCompat.getInsetsController(win, win.decorView).apply {
+                                        hide(WindowInsetsCompat.Type.systemBars())
+                                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                    }
+                                }
+                                onDispose {
+                                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    activity?.window?.let { win ->
+                                        WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                                    }
+                                }
+                            }
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AndroidView(
+                                    factory = { fCtx ->
+                                        WebView(fCtx).apply {
+                                            settings.javaScriptEnabled = true
+                                            settings.domStorageEnabled = true
+                                            settings.allowFileAccess = false
+                                            settings.allowContentAccess = false
+                                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                            settings.mediaPlaybackRequiresUserGesture = false
+                                            settings.loadWithOverviewMode = true
+                                            settings.useWideViewPort = true
+                                            setBackgroundColor(android.graphics.Color.BLACK)
+                                            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                                            settings.userAgentString = settings.userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
+                                            webViewClient = WebViewClient()
+                                            webChromeClient = WebChromeClient()
+                                            loadDataWithBaseURL(
+                                                "https://www.youtube-nocookie.com/",
+                                                buildCleanEmbedHtml(vid.videoId, currentVideoSeconds),
+                                                "text/html",
+                                                "UTF-8",
+                                                null
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                IconButton(
+                                    onClick = { isFullscreenDialog = false },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+                                ) {
+                                    Surface(shape = RoundedCornerShape(20.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                                        Icon(
+                                            Icons.Rounded.FullscreenExit,
+                                            contentDescription = "Exit Fullscreen",
+                                            tint = Color.White,
+                                            modifier = Modifier.padding(8.dp).size(24.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -574,6 +662,18 @@ fun YouTubePlaylistScreen() {
                             }
                         }
                         Spacer(modifier = Modifier.weight(1f))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.elevated,
+                            modifier = Modifier.clickable { isFullscreenDialog = true }
+                        ) {
+                            Icon(
+                                Icons.Rounded.Fullscreen,
+                                contentDescription = "Fullscreen",
+                                tint = colors.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp).size(18.dp)
+                            )
+                        }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = if (showQuickNoteDrawer) colors.accent else colors.elevated,
@@ -1077,7 +1177,7 @@ private fun buildCleanEmbedHtml(rawVideoId: String, startSeconds: Int = 0): Stri
     return "<!DOCTYPE html><html><head>" +
         "<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0'>" +
         "<meta name='referrer' content='strict-origin-when-cross-origin'>" +
-        "<style>html,body,iframe,#player{margin:0;padding:0;width:100%;height:100%;background:#000;border:0;overflow:hidden;}</style>" +
+        "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;}iframe,#player{position:fixed;top:0;left:0;width:100%;height:100%;border:0;background:#000;}</style>" +
         "</head><body>" +
         "<iframe id='player' src='https://www.youtube-nocookie.com/embed/" + videoId +
         "?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1&start=" + safeStart + "' " +
@@ -1126,7 +1226,7 @@ private fun isShortDuration(durationText: String): Boolean {
     }
 }
 
-private suspend fun searchYouTubeVideos(query: String, hideShorts: Boolean): List<YouTubeSearchResult> = withContext(Dispatchers.IO) {
+suspend fun searchYouTubeVideos(query: String, hideShorts: Boolean): List<YouTubeSearchResult> = withContext(Dispatchers.IO) {
     val results = mutableListOf<YouTubeSearchResult>()
     try {
         val encoded = URLEncoder.encode(query, "UTF-8")

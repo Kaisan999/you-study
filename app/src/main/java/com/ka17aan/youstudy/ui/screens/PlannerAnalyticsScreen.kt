@@ -26,6 +26,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.ka17aan.youstudy.R
 import com.ka17aan.youstudy.data.*
 import com.ka17aan.youstudy.audio.FeedbackHelper
 import com.ka17aan.youstudy.service.StudyReminderReceiver
@@ -33,6 +36,7 @@ import com.ka17aan.youstudy.ui.components.MetricPill
 import com.ka17aan.youstudy.ui.components.SaasCard
 import com.ka17aan.youstudy.ui.components.SectionLabel
 import com.ka17aan.youstudy.ui.components.SegmentedTabBar
+import com.ka17aan.youstudy.ui.components.YouTubeThumbnailBanner
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 
 @Composable
@@ -47,6 +51,9 @@ fun PlannerAnalyticsScreen() {
     var showAddDialog by remember { mutableStateOf(false) }
     var showExamDateDialog by remember { mutableStateOf(false) }
     var examDateInput by remember { mutableStateOf(StudyRepository.examDateIso) }
+    var videoSearchChapter by remember { mutableStateOf<SyllabusChapter?>(null) }
+    var suggestedVideos by remember { mutableStateOf<List<YouTubeSearchResult>>(emptyList()) }
+    var isFetchingSuggestions by remember { mutableStateOf(false) }
 
     val classChapters = remember(StudyRepository.selectedClass, StudyRepository.selectedBoard, syllabusQuery) {
         SyllabusCatalog.chapters.filter {
@@ -59,6 +66,116 @@ fun PlannerAnalyticsScreen() {
         }
     }
     val groupedChapters = remember(classChapters) { classChapters.groupBy { it.subject } }
+
+    if (videoSearchChapter != null) {
+        val ch = videoSearchChapter!!
+        val cleanName = ch.chapterName.replace(Regex("^\\d+\\.\\s*"), "")
+        val boardTag = StudyRepository.selectedBoard
+        val smartQuery = "$boardTag ${StudyRepository.selectedClass} ${ch.subject} $cleanName one shot full chapter"
+
+        LaunchedEffect(ch.id, boardTag) {
+            isFetchingSuggestions = true
+            suggestedVideos = searchYouTubeVideos(smartQuery, StudyRepository.hideShorts)
+            isFetchingSuggestions = false
+        }
+
+        AlertDialog(
+            onDismissRequest = { videoSearchChapter = null },
+            containerColor = colors.card,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_video_search),
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(cleanName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$boardTag • ${StudyRepository.selectedClass} Video Suggestions", fontSize = 11.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isFetchingSuggestions) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = colors.primary, strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Finding best $boardTag lectures...", fontSize = 12.sp, color = colors.textSecondary)
+                        }
+                    } else if (suggestedVideos.isEmpty()) {
+                        Text(
+                            "Abhi video suggestions load nahi hue. Internet connection check karein ya Watch tab me manually search karein.",
+                            fontSize = 12.sp,
+                            color = colors.textSecondary
+                        )
+                    } else {
+                        suggestedVideos.take(10).forEach { vid ->
+                            SaasCard(
+                                cornerRadius = 12.dp,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    StudyRepository.sharedVideoRequest = PlaylistVideo(
+                                        videoId = vid.videoId,
+                                        title = vid.title,
+                                        publishedAt = "",
+                                        playlistTitle = "$boardTag • ${ch.subject}",
+                                        playlistId = ""
+                                    )
+                                    StudyRepository.activeStudyChapter = ch.chapterName
+                                    FeedbackHelper.tick(context)
+                                    videoSearchChapter = null
+                                    StudyRepository.openWatchTabTrigger++
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    YouTubeThumbnailBanner(
+                                        videoId = vid.videoId,
+                                        duration = vid.duration,
+                                        modifier = Modifier.width(92.dp).height(54.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            vid.title,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "${vid.channel} • ${vid.duration}",
+                                            fontSize = 10.sp,
+                                            color = colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { videoSearchChapter = null }) {
+                    Text("Close", color = colors.textSecondary, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     if (showExamDateDialog) {
         AlertDialog(
@@ -343,12 +460,29 @@ fun PlannerAnalyticsScreen() {
                                                     Text(ch.chapterName, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, fontSize = 13.sp)
                                                     Text(ch.weightageNote, fontSize = 11.sp, color = colors.textSecondary)
                                                 }
-                                                TextButton(onClick = {
-                                                    val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
-                                                    StudyRepository.studyTasks.add(StudyTask(nextId, ch.chapterName, ch.subject, 45))
-                                                    StudyPrefs.saveStats(context)
-                                                    activeSubTab = 2
-                                                }) {
+                                                IconButton(
+                                                    onClick = {
+                                                        FeedbackHelper.tick(context)
+                                                        videoSearchChapter = ch
+                                                    },
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.ic_video_search),
+                                                        contentDescription = "Search Videos",
+                                                        tint = colors.primary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        val nextId = (StudyRepository.studyTasks.maxOfOrNull { it.id } ?: 0) + 1
+                                                        StudyRepository.studyTasks.add(StudyTask(nextId, ch.chapterName, ch.subject, 45))
+                                                        StudyPrefs.saveStats(context)
+                                                        activeSubTab = 2
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
                                                     Text("+Target", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
@@ -554,7 +688,21 @@ fun PlannerAnalyticsScreen() {
                                         fontSize = 10.sp,
                                         color = colors.textSecondary
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                FeedbackHelper.tick(context)
+                                                videoSearchChapter = ch
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_video_search),
+                                                contentDescription = "Find Lecture",
+                                                tint = colors.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                         TextButton(
                                             onClick = {
                                                 StudyRepository.completedChapterIds.add(ch.id)
