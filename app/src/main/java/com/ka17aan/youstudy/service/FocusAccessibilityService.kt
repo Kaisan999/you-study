@@ -42,7 +42,26 @@ class FocusAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var overlayCoverView: View? = null
     private var fullScreenOverlayShield: View? = null
+    private var overlayTimerPill: TextView? = null
     private var activePauseFocusRequest: AudioFocusRequest? = null
+
+    private val overlayTimerTickRunnable = object : Runnable {
+        override fun run() {
+            val pill = overlayTimerPill ?: return
+            if (fullScreenOverlayShield == null) return
+            val remSec = StudyRepository.remainingSeconds
+            val hrs = remSec / 3600
+            val mins = (remSec % 3600) / 60
+            val secs = remSec % 60
+            val timeStr = if (hrs > 0) {
+                String.format(java.util.Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+            } else {
+                String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
+            }
+            pill.text = "${StudyRepository.activeFocusSubject} • $timeStr remaining"
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     private val hideOverlayRunnable = Runnable {
         try {
@@ -651,7 +670,10 @@ class FocusAccessibilityService : AccessibilityService() {
                 background = timerBg
                 setPadding(dp(14), dp(8), dp(14), dp(8))
             }
+            overlayTimerPill = timerPill
             card.addView(timerPill)
+            mainHandler.removeCallbacks(overlayTimerTickRunnable)
+            mainHandler.postDelayed(overlayTimerTickRunnable, 1000L)
 
             val stats = TextView(this).apply {
                 text = "${StudyRepository.pickupsBlocked} distractions blocked total"
@@ -682,8 +704,7 @@ class FocusAccessibilityService : AccessibilityService() {
                     topMargin = dp(24)
                 }
                 setOnClickListener {
-                    dismissFullScreenOverlayShield()
-                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    // Launch MainActivity DIRECTLY first (no GLOBAL_ACTION_HOME, so Vivo/Funtouch OS never suppresses it!)
                     val mainIntent = Intent(this@FocusAccessibilityService, MainActivity::class.java).apply {
                         addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -691,8 +712,14 @@ class FocusAccessibilityService : AccessibilityService() {
                                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
                                 Intent.FLAG_ACTIVITY_NO_ANIMATION
                         )
+                        putExtra("blocked_redirect", true)
                     }
-                    startActivity(mainIntent)
+                    try {
+                        startActivity(mainIntent)
+                    } catch (_: Exception) {}
+                    mainHandler.postDelayed({
+                        dismissFullScreenOverlayShield()
+                    }, 180L)
                 }
             }
             root.addView(returnBtn)
@@ -721,6 +748,8 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     private fun dismissFullScreenOverlayShield() {
+        mainHandler.removeCallbacks(overlayTimerTickRunnable)
+        overlayTimerPill = null
         try {
             fullScreenOverlayShield?.let { v ->
                 val wm = getSystemService(WINDOW_SERVICE) as WindowManager

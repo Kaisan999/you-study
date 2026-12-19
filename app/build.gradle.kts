@@ -12,8 +12,8 @@ android {
         applicationId = "com.ka17aan.youstudy"
         minSdk = 26
         targetSdk = 34
-        versionCode = 29
-        versionName = "9.9.0"
+        versionCode = 30
+        versionName = "10.0.0"
     }
 
     buildTypes {
