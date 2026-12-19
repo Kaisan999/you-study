@@ -12,9 +12,19 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.ka17aan.youstudy.MainActivity
+import com.ka17aan.youstudy.R
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -31,6 +41,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastPrefsSaveTime = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var overlayCoverView: View? = null
+    private var fullScreenOverlayShield: View? = null
     private var activePauseFocusRequest: AudioFocusRequest? = null
 
     private val hideOverlayRunnable = Runnable {
@@ -56,6 +67,7 @@ class FocusAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacks(hideOverlayRunnable)
         mainHandler.removeCallbacks(releaseFocusRunnable)
         hideOverlayRunnable.run()
+        dismissFullScreenOverlayShield()
         releaseTempAudioFocus()
         super.onDestroy()
     }
@@ -269,27 +281,46 @@ class FocusAccessibilityService : AccessibilityService() {
             pauseActiveMedia()
 
             if (isShortsOnly && !isFloatingOrPip) {
-                // Back out of the Shorts/Reels player so parent app normal feed stays open
+                // Shorts/Reels only: back out of player and show translucent Bottom Sheet directly over parent app
                 performGlobalAction(GLOBAL_ACTION_BACK)
-            } else if (!isFloatingOrPip) {
+                val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+                    putExtra("blocked_pkg", blockedPkg)
+                    putExtra("blocked_app_name", displayLabel)
+                    putExtra("is_shorts_only", true)
+                    putExtra("was_pip", false)
+                    putExtra("reason_type", reasonType)
+                }
+                startActivity(shieldIntent)
+            } else if ((reasonType == "floating" || reasonType == "split_screen") && Settings.canDrawOverlays(this)) {
+                // TRUE SYSTEM-LEVEL SHIELD: sits ABOVE all floating/popup windows AND covers 100% of Split Screen!
+                if (reasonType == "split_screen") {
+                    try { performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) } catch (_: Exception) {}
+                }
+                showFullScreenOverlayShield(blockedPkg, displayLabel, reasonType)
+            } else {
                 // Full-app / website block: brief anti-flicker cover, then launch Shield DIRECTLY
-                // (No GLOBAL_ACTION_HOME before startActivity, so Vivo/Funtouch OS never suppresses Shield!)
-                showAntiFlickerOverlay()
+                if (!isFloatingOrPip) {
+                    showAntiFlickerOverlay()
+                }
+                val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+                    putExtra("blocked_pkg", blockedPkg)
+                    putExtra("blocked_app_name", displayLabel)
+                    putExtra("is_shorts_only", false)
+                    putExtra("was_pip", isFloatingOrPip)
+                    putExtra("reason_type", reasonType)
+                }
+                startActivity(shieldIntent)
             }
-
-            val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                )
-                putExtra("blocked_pkg", blockedPkg)
-                putExtra("blocked_app_name", displayLabel)
-                putExtra("is_shorts_only", isShortsOnly && !isFloatingOrPip)
-                putExtra("was_pip", isFloatingOrPip)
-                putExtra("reason_type", reasonType)
-            }
-            startActivity(shieldIntent)
         }
     }
 
@@ -500,6 +531,203 @@ class FocusAccessibilityService : AccessibilityService() {
             collectSmallText(node.getChild(i), sb, depth + 1)
         }
         return sb.toString()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun showFullScreenOverlayShield(blockedPkg: String, appLabel: String, reasonType: String) {
+        if (!Settings.canDrawOverlays(this)) return
+        if (fullScreenOverlayShield != null) return
+        try {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setBackgroundColor(Color.parseColor("#0B0B0C"))
+                setPadding(dp(24), dp(48), dp(24), dp(36))
+                isClickable = true
+                isFocusable = true
+            }
+
+            // Header
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(24))
+            }
+            val logo = ImageView(this).apply {
+                setImageResource(R.drawable.ic_you_study_logo)
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            val brand = TextView(this).apply {
+                text = "ApexStudy Shield"
+                setTextColor(Color.parseColor("#F5F5F7"))
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            header.addView(logo)
+            header.addView(brand)
+            root.addView(header)
+
+            // Center card
+            val cardBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#141416"))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.parseColor("#2B2B30"))
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = cardBg
+                setPadding(dp(24), dp(28), dp(24), dp(28))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+
+            // App icon
+            val appIconView = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                    bottomMargin = dp(16)
+                }
+                try {
+                    setImageDrawable(packageManager.getApplicationIcon(blockedPkg))
+                } catch (_: Exception) {
+                    setImageResource(R.drawable.ic_you_study_logo)
+                }
+            }
+            card.addView(appIconView)
+
+            val title = TextView(this).apply {
+                text = if (reasonType == "split_screen") {
+                    "Split screen blocked\nfor $appLabel"
+                } else {
+                    "Popup window blocked\nfor $appLabel"
+                }
+                setTextColor(Color.parseColor("#F5F5F7"))
+                textSize = 20f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            }
+            card.addView(title)
+
+            val subtitle = TextView(this).apply {
+                text = if (reasonType == "split_screen") {
+                    "Full-screen overlay active. Close split screen to continue your focus session."
+                } else {
+                    "Full-screen overlay active. Floating and PiP windows are blocked during focus."
+                }
+                setTextColor(Color.parseColor("#9898A0"))
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, dp(18))
+            }
+            card.addView(subtitle)
+
+            val remSec = StudyRepository.remainingSeconds
+            val hrs = remSec / 3600
+            val mins = (remSec % 3600) / 60
+            val secs = remSec % 60
+            val timeStr = if (hrs > 0) {
+                String.format(java.util.Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+            } else {
+                String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
+            }
+            val timerBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#1D1D21"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#2B2B30"))
+            }
+            val timerPill = TextView(this).apply {
+                text = "${StudyRepository.activeFocusSubject} • $timeStr remaining"
+                setTextColor(Color.parseColor("#E07A2F"))
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                background = timerBg
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+            }
+            card.addView(timerPill)
+
+            val stats = TextView(this).apply {
+                text = "${StudyRepository.pickupsBlocked} distractions blocked total"
+                setTextColor(Color.parseColor("#5E9E5E"))
+                textSize = 11f
+                setPadding(0, dp(14), 0, 0)
+            }
+            card.addView(stats)
+
+            root.addView(card)
+
+            // Primary Return Button
+            val btnBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#F5F5F7"))
+                cornerRadius = dp(14).toFloat()
+            }
+            val returnBtn = Button(this).apply {
+                text = "Return to Focus Session"
+                setTextColor(Color.parseColor("#0B0B0C"))
+                textSize = 14f
+                isAllCaps = false
+                typeface = Typeface.DEFAULT_BOLD
+                background = btnBg
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(50)
+                ).apply {
+                    topMargin = dp(24)
+                }
+                setOnClickListener {
+                    dismissFullScreenOverlayShield()
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    val mainIntent = Intent(this@FocusAccessibilityService, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        )
+                    }
+                    startActivity(mainIntent)
+                }
+            }
+            root.addView(returnBtn)
+
+            val credit = TextView(this).apply {
+                text = "Developed by Ka17aan Apps"
+                setTextColor(Color.parseColor("#6E7681"))
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(14), 0, 0)
+            }
+            root.addView(credit)
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                PixelFormat.OPAQUE
+            )
+            wm.addView(root, params)
+            fullScreenOverlayShield = root
+        } catch (_: Exception) {}
+    }
+
+    private fun dismissFullScreenOverlayShield() {
+        try {
+            fullScreenOverlayShield?.let { v ->
+                val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                wm.removeView(v)
+            }
+        } catch (_: Exception) {}
+        fullScreenOverlayShield = null
     }
 
     override fun onInterrupt() {}
