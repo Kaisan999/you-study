@@ -62,8 +62,9 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
+            android:noHistory="true"
             android:supportsPictureInPicture="false"
-            android:theme="@style/Theme.YouStudy" />
+            android:theme="@style/Theme.YouStudy.ShieldTranslucent" />
 
         <service
             android:name=".service.FocusTimerService"

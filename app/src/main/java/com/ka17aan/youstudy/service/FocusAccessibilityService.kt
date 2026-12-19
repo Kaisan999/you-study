@@ -1,12 +1,18 @@
 package com.ka17aan.youstudy.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -19,9 +25,12 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private var lastRedirectTime = 0L
     private var lastBlockedPkg = ""
+    private var lastWasShortsOnly = false
     private var lastPrefsSaveTime = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var overlayCoverView: View? = null
+    private var activePauseFocusRequest: AudioFocusRequest? = null
+
     private val hideOverlayRunnable = Runnable {
         try {
             overlayCoverView?.let { v ->
@@ -32,6 +41,10 @@ class FocusAccessibilityService : AccessibilityService() {
         overlayCoverView = null
     }
 
+    private val releaseFocusRunnable = Runnable {
+        releaseTempAudioFocus()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         StudyPrefs.loadIntoRepository(applicationContext)
@@ -39,7 +52,9 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(hideOverlayRunnable)
+        mainHandler.removeCallbacks(releaseFocusRunnable)
         hideOverlayRunnable.run()
+        releaseTempAudioFocus()
         super.onDestroy()
     }
 
@@ -124,48 +139,99 @@ class FocusAccessibilityService : AccessibilityService() {
 
         if (blockedPkg != null) {
             val now = System.currentTimeMillis()
-            val minCooldown = if (blockedPkg == lastBlockedPkg) 650L else 350L
-            if (now - lastRedirectTime > minCooldown) {
-                lastRedirectTime = now
-                lastBlockedPkg = blockedPkg
-                StudyRepository.pickupsBlocked++
-                if (now - lastPrefsSaveTime > 2000L) {
-                    lastPrefsSaveTime = now
-                    StudyPrefs.saveStats(applicationContext)
-                }
-
-                showAntiFlickerOverlay()
-
-                val appLabel = try {
-                    val info = packageManager.getApplicationInfo(blockedPkg, 0)
-                    packageManager.getApplicationLabel(info).toString()
-                } catch (_: Exception) {
-                    blockedSnapshot.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
-                }
-
-                val displayLabel = customReasonLabel ?: appLabel
-
-                if (isShortsOnly && !isFloatingOrPip) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                } else if (StudyRepository.isStrictMode || isFloatingOrPip) {
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                }
-
-                val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                            Intent.FLAG_ACTIVITY_NO_ANIMATION
-                    )
-                    putExtra("blocked_pkg", blockedPkg)
-                    putExtra("blocked_app_name", displayLabel)
-                    putExtra("is_shorts_only", isShortsOnly)
-                    putExtra("was_pip", isFloatingOrPip)
-                }
-                startActivity(shieldIntent)
+            val isWindowSwitch = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            val isSameTrigger = blockedPkg == lastBlockedPkg && isShortsOnly == lastWasShortsOnly
+            val minCooldown = when {
+                !isShortsOnly && isWindowSwitch && !isSameTrigger -> 80L
+                !isShortsOnly && isWindowSwitch -> 160L
+                isShortsOnly -> 500L
+                else -> 320L
             }
+            if (now - lastRedirectTime <= minCooldown) return
+
+            lastRedirectTime = now
+            lastBlockedPkg = blockedPkg
+            lastWasShortsOnly = isShortsOnly
+            StudyRepository.pickupsBlocked++
+            if (now - lastPrefsSaveTime > 2000L) {
+                lastPrefsSaveTime = now
+                StudyPrefs.saveStats(applicationContext)
+            }
+
+            val appLabel = try {
+                val info = packageManager.getApplicationInfo(blockedPkg, 0)
+                packageManager.getApplicationLabel(info).toString()
+            } catch (_: Exception) {
+                blockedSnapshot.firstOrNull { it.packageName == blockedPkg }?.name?.substringBefore(" (") ?: "This app"
+            }
+
+            val displayLabel = customReasonLabel ?: appLabel
+
+            if (isShortsOnly && !isFloatingOrPip) {
+                // Immediately stop Shorts/Reels playback so no video/audio continues playing
+                pauseActiveMedia()
+                // Back out of the Shorts/Reels player so parent app lectures stay accessible
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            } else {
+                // Full-app / Website / PiP block: cover screen instantly with zero peek/flash
+                showAntiFlickerOverlay()
+                pauseActiveMedia()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+
+            val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                )
+                putExtra("blocked_pkg", blockedPkg)
+                putExtra("blocked_app_name", displayLabel)
+                putExtra("is_shorts_only", isShortsOnly && !isFloatingOrPip)
+                putExtra("was_pip", isFloatingOrPip)
+            }
+            startActivity(shieldIntent)
         }
+    }
+
+    private fun pauseActiveMedia() {
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+
+            // 1. Dispatch explicit PAUSE media key event to active media session
+            val eventTime = SystemClock.uptimeMillis()
+            audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+
+            // 2. Request transient audio focus so YouTube / IG / Snapchat / FB immediately pause playback
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener {}
+                .build()
+            releaseTempAudioFocus()
+            val result = audioManager.requestAudioFocus(req)
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                activePauseFocusRequest = req
+                mainHandler.removeCallbacks(releaseFocusRunnable)
+                mainHandler.postDelayed(releaseFocusRunnable, 1200L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseTempAudioFocus() {
+        try {
+            val req = activePauseFocusRequest ?: return
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            audioManager?.abandonAudioFocusRequest(req)
+        } catch (_: Exception) {}
+        activePauseFocusRequest = null
     }
 
     private fun detectBlockedShortFeed(pkg: String, root: AccessibilityNodeInfo): String? {
@@ -236,7 +302,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 wm.addView(cover, params)
                 overlayCoverView = cover
             }
-            mainHandler.postDelayed(hideOverlayRunnable, 480L)
+            mainHandler.postDelayed(hideOverlayRunnable, 380L)
         } catch (_: Exception) {}
     }
 

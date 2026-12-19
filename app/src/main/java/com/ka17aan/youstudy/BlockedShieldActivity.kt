@@ -12,12 +12,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,6 +45,16 @@ class BlockedShieldActivity : ComponentActivity() {
     private var isShortsOnlyState = mutableStateOf(false)
     private var wasPipState = mutableStateOf(false)
 
+    private val bgObsidian = Color(0xFF0B0B0C)
+    private val surfaceObsidian = Color(0xFF141416)
+    private val elevatedObsidian = Color(0xFF1D1D21)
+    private val borderHairline = Color(0xFF2B2B30)
+    private val textPrimary = Color(0xFFF5F5F7)
+    private val textSecondary = Color(0xFF9898A0)
+    private val calmAmber = Color(0xFFE07A2F)
+    private val calmSage = Color(0xFF5E9E5E)
+    private val calmRed = Color(0xFFB44C47)
+
     private fun readIntentData(intent: Intent?) {
         if (intent == null) return
         blockedPkgState.value = intent.getStringExtra("blocked_pkg") ?: ""
@@ -65,17 +78,19 @@ class BlockedShieldActivity : ComponentActivity() {
             overridePendingTransition(0, 0)
         }
 
-        window.statusBarColor = android.graphics.Color.parseColor("#0D1117")
-        window.navigationBarColor = android.graphics.Color.parseColor("#0D1117")
+        readIntentData(intent)
+
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
 
-        readIntentData(intent)
-
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                returnToFocus()
+                if (isShortsOnlyState.value) {
+                    dismissSheetOnly()
+                } else {
+                    returnToFocus()
+                }
             }
         })
 
@@ -86,203 +101,415 @@ class BlockedShieldActivity : ComponentActivity() {
             val wasPip = wasPipState.value
             val appIconBitmap = remember(blockedPkg) { loadAppIconBitmap(blockedPkg) }
 
+            LaunchedEffect(isShortsOnly) {
+                if (isShortsOnly) {
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                } else {
+                    window.statusBarColor = android.graphics.Color.parseColor("#0B0B0C")
+                    window.navigationBarColor = android.graphics.Color.parseColor("#0B0B0C")
+                }
+            }
+
             val remSec = StudyRepository.remainingSeconds
             val mins = remSec / 60
             val secs = remSec % 60
             val timeStr = String.format(Locale.US, "%02d:%02d", mins, secs)
 
-            val headlineText = when {
-                isShortsOnly -> "$blockedAppName blocked\nduring deep focus"
-                wasPip -> "$blockedAppName PiP blocked\nduring Strict Mode"
-                else -> "$blockedAppName is blocked\nduring deep focus"
-            }
-            val subText = if (isShortsOnly) {
-                "Only short-form feeds are blocked. Full lectures remain allowed."
-            } else {
-                "Stay locked in. Your focus session protects your study time."
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF0D1117))
-                    .padding(horizontal = 24.dp, vertical = 32.dp)
-            ) {
-                Row(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    verticalAlignment = Alignment.CenterVertically
+            if (isShortsOnly) {
+                // Translucent Bottom Sheet mode for Shorts / Reels / Spotlight
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { dismissSheetOnly() }
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_you_study_logo),
-                        contentDescription = "ApexStudy",
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "ApexStudy Shield",
-                        color = Color(0xFFE6EDF3),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        color = surfaceObsidian,
+                        border = BorderStroke(1.dp, borderHairline),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 22.dp, vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            // Drag handle
+                            Box(
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(borderHairline)
+                            )
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(contentAlignment = Alignment.BottomEnd) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = elevatedObsidian,
+                                        border = BorderStroke(1.dp, borderHairline),
+                                        modifier = Modifier.size(54.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (appIconBitmap != null) {
+                                                Image(
+                                                    bitmap = appIconBitmap.asImageBitmap(),
+                                                    contentDescription = blockedAppName,
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(CircleShape)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Shield,
+                                                    contentDescription = null,
+                                                    tint = textSecondary,
+                                                    modifier = Modifier.size(28.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = calmAmber,
+                                        border = BorderStroke(2.dp, surfaceObsidian),
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PauseCircle,
+                                                contentDescription = "Paused",
+                                                tint = bgObsidian,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(14.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = elevatedObsidian,
+                                        border = BorderStroke(1.dp, borderHairline)
+                                    ) {
+                                        Text(
+                                            text = "SHORTS / REELS ONLY",
+                                            color = calmAmber,
+                                            fontSize = 10.sp,
+                                            letterSpacing = 0.7.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Text(
+                                        text = "$blockedAppName blocked",
+                                        color = textPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = elevatedObsidian,
+                                border = BorderStroke(1.dp, borderHairline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                    Text(
+                                        text = "Video paused. Only short-form feeds are blocked — full lectures and normal app use stay allowed.",
+                                        color = textSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp
+                                    )
+                                    if (StudyRepository.isSessionActive) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = null,
+                                                tint = calmSage,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "${StudyRepository.activeFocusSubject} • $timeStr remaining",
+                                                color = calmSage,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            Button(
+                                onClick = { dismissSheetOnly() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = textPrimary,
+                                    contentColor = bgObsidian
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text(
+                                    text = "Got it, Back to Feed",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            OutlinedButton(
+                                onClick = { returnToFocus() },
+                                border = BorderStroke(1.dp, borderHairline),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = textPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                            ) {
+                                Text(
+                                    text = "Return to Study",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Text(
+                                text = "${StudyRepository.pickupsBlocked} distractions blocked • Developed by Ka17aan Apps",
+                                color = Color(0xFF6E7681),
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Full-screen opaque instant Shield for full blocked apps / websites / PiP
+                val headlineText = if (wasPip) {
+                    "$blockedAppName PiP blocked\nduring Strict Mode"
+                } else {
+                    "$blockedAppName is blocked\nduring deep focus"
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF161B22),
-                    border = BorderStroke(1.dp, Color(0xFF30363D)),
+                Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth()
+                        .fillMaxSize()
+                        .background(bgObsidian)
+                        .padding(horizontal = 24.dp, vertical = 32.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.BottomEnd) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFF21262D),
-                                border = BorderStroke(1.dp, Color(0xFF30363D)),
-                                modifier = Modifier.size(82.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (appIconBitmap != null) {
-                                        Image(
-                                            bitmap = appIconBitmap.asImageBitmap(),
-                                            contentDescription = blockedAppName,
-                                            modifier = Modifier.size(58.dp).clip(CircleShape)
-                                        )
-                                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_you_study_logo),
+                            contentDescription = "ApexStudy",
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "ApexStudy Shield",
+                            color = textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = surfaceObsidian,
+                        border = BorderStroke(1.dp, borderHairline),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = elevatedObsidian,
+                                    border = BorderStroke(1.dp, borderHairline),
+                                    modifier = Modifier.size(82.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (appIconBitmap != null) {
+                                            Image(
+                                                bitmap = appIconBitmap.asImageBitmap(),
+                                                contentDescription = blockedAppName,
+                                                modifier = Modifier
+                                                    .size(58.dp)
+                                                    .clip(CircleShape)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Shield,
+                                                contentDescription = null,
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(40.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = calmRed,
+                                    border = BorderStroke(2.dp, surfaceObsidian),
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Shield,
-                                            contentDescription = null,
-                                            tint = Color(0xFF8B949E),
-                                            modifier = Modifier.size(40.dp)
+                                            imageVector = Icons.Rounded.Block,
+                                            contentDescription = "Blocked",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFFB44C47),
-                                border = BorderStroke(2.dp, Color(0xFF161B22)),
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Block,
-                                        contentDescription = "Blocked",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                            Spacer(modifier = Modifier.height(18.dp))
 
-                        if (isShortsOnly) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF21262D),
-                                border = BorderStroke(1.dp, Color(0xFF30363D)),
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            ) {
-                                Text(
-                                    text = "SHORTS / REELS ONLY",
-                                    color = Color(0xFFC4944A),
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                            Text(
+                                text = headlineText,
+                                color = textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 26.sp
+                            )
 
-                        Text(
-                            text = headlineText,
-                            color = Color(0xFFE6EDF3),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 26.sp
-                        )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Stay locked in. Your focus session protects your study time.",
+                                color = textSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 18.sp
+                            )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = subText,
-                            color = Color(0xFF8B949E),
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 17.sp
-                        )
-
-                        if (StudyRepository.isSessionActive) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF21262D),
-                                border = BorderStroke(1.dp, Color(0xFF30363D))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            if (StudyRepository.isSessionActive) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = elevatedObsidian,
+                                    border = BorderStroke(1.dp, borderHairline)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lock,
-                                        contentDescription = null,
-                                        tint = Color(0xFF6B9BB8),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${StudyRepository.activeFocusSubject} • $timeStr remaining",
-                                        color = Color(0xFF6B9BB8),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            tint = calmAmber,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "${StudyRepository.activeFocusSubject} • $timeStr remaining",
+                                            color = calmAmber,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
-                        }
 
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "${StudyRepository.pickupsBlocked} distractions blocked total",
+                                color = calmSage,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Button(
+                            onClick = { returnToFocus() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = textPrimary,
+                                contentColor = bgObsidian
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text(
+                                text = "Return to Focus Session",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "${StudyRepository.pickupsBlocked} distractions blocked total",
-                            color = Color(0xFF4A9E7E),
+                            text = "Developed by Ka17aan Apps",
+                            color = Color(0xFF6E7681),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
                 }
-
-                Column(
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Button(
-                        onClick = { returnToFocus() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF3F51B5),
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Text(
-                            text = "Return to Focus Session",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Developed by Ka17aan Apps",
-                        color = Color(0xFF6E7681),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
+        }
+    }
+
+    private fun dismissSheetOnly() {
+        finish()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
     }
 
