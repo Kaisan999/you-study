@@ -8,7 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -47,11 +49,17 @@ import com.ka17aan.youstudy.ui.components.SegmentedTabBar
 import com.ka17aan.youstudy.ui.theme.LocalStudyColors
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
     val context = LocalContext.current
     val colors = LocalStudyColors.current
     var showMindfulPauseDialog by remember { mutableStateOf(false) }
+    var showFocusSetupSheet by remember { mutableStateOf(false) }
+    var showCustomDurationDialog by remember { mutableStateOf(false) }
+    var showUltraFocusExpanded by remember { mutableStateOf(false) }
+    var customHours by remember { mutableIntStateOf((StudyRepository.selectedMinutes / 60).coerceIn(0, 6)) }
+    var customMins by remember { mutableIntStateOf((StudyRepository.selectedMinutes % 60).coerceIn(0, 55)) }
     var showGoalDialog by remember { mutableStateOf(false) }
     var showPinUnlockDialog by remember { mutableStateOf(false) }
     var pinEntry by remember { mutableStateOf("") }
@@ -89,6 +97,266 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
     val mins = displaySeconds / 60
     val secs = displaySeconds % 60
     val timeText = String.format(Locale.US, "%02d:%02d", mins, secs)
+
+    if (showCustomDurationDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomDurationDialog = false },
+            containerColor = colors.card,
+            title = { Text("Set Custom Duration", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Hours", fontSize = 11.sp, color = colors.textSecondary)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalIconButton(onClick = { if (customHours > 0) customHours-- }, modifier = Modifier.size(34.dp)) {
+                                    Text("-", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                                Text("${customHours}h", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                                FilledTonalIconButton(onClick = { if (customHours < 6) customHours++ }, modifier = Modifier.size(34.dp)) {
+                                    Text("+", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Minutes", fontSize = 11.sp, color = colors.textSecondary)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalIconButton(onClick = { customMins = if (customMins >= 5) customMins - 5 else 55 }, modifier = Modifier.size(34.dp)) {
+                                    Text("-", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                                Text("${customMins}m", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                                FilledTonalIconButton(onClick = { customMins = if (customMins <= 50) customMins + 5 else 0 }, modifier = Modifier.size(34.dp)) {
+                                    Text("+", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                    val total = (customHours * 60 + customMins).coerceAtLeast(5)
+                    Text("Selected: ${total / 60}h ${total % 60}m", fontSize = 12.sp, color = colors.success, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val total = (customHours * 60 + customMins).coerceAtLeast(5)
+                    StudyRepository.resetTimerDuration(total)
+                    StudyPrefs.saveStats(context)
+                    showCustomDurationDialog = false
+                }) { Text("Confirm", color = colors.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDurationDialog = false }) { Text("Cancel", color = colors.textSecondary) }
+            }
+        )
+    }
+
+    if (showFocusSetupSheet && !isRunning) {
+        val blockedCount = StudyRepository.blockedApps.count { it.isBlocked }
+        val breakOptions = listOf(0 to 0, 1 to 5, 2 to 5, 2 to 10, 3 to 5)
+        ModalBottomSheet(
+            onDismissRequest = { showFocusSetupSheet = false },
+            containerColor = colors.card
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+            ) {
+                SegmentedTabBar(
+                    tabs = listOf("Pomodoro", "Deep Flow", "Stopwatch"),
+                    selectedIndex = when (StudyRepository.timerMode) {
+                        TimerMode.POMODORO -> 0
+                        TimerMode.DEEP_FLOW -> 1
+                        TimerMode.STOPWATCH -> 2
+                    },
+                    onSelect = { idx ->
+                        StudyRepository.timerMode = when (idx) {
+                            0 -> TimerMode.POMODORO
+                            1 -> TimerMode.DEEP_FLOW
+                            else -> TimerMode.STOPWATCH
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.elevated,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    customHours = (StudyRepository.selectedMinutes / 60).coerceIn(0, 6)
+                                    customMins = (StudyRepository.selectedMinutes % 60).coerceIn(0, 55)
+                                    showCustomDurationDialog = true
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Focus time", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val h = StudyRepository.selectedMinutes / 60
+                                val m = StudyRepository.selectedMinutes % 60
+                                Text(
+                                    text = if (h > 0) "${h}h ${m}m" else "$m mins",
+                                    fontSize = 13.sp,
+                                    color = colors.textSecondary
+                                )
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        HorizontalDivider(color = colors.border, thickness = 0.8.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val curIdx = breakOptions.indexOfFirst { it.first == StudyRepository.focusBreakCount && it.second == StudyRepository.focusBreakMinutes }
+                                    val next = breakOptions[(curIdx + 1) % breakOptions.size]
+                                    StudyRepository.focusBreakCount = next.first
+                                    StudyRepository.focusBreakMinutes = next.second
+                                    StudyPrefs.saveStats(context)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Break", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val brLabel = if (StudyRepository.focusBreakCount == 0) "No break"
+                                else "${StudyRepository.focusBreakCount} break${if (StudyRepository.focusBreakCount > 1) "s" else ""} (${StudyRepository.focusBreakMinutes}m)"
+                                Text(brLabel, fontSize = 13.sp, color = colors.textSecondary)
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.elevated,
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.weight(1f).clickable {
+                            showFocusSetupSheet = false
+                            onOpenBlocker()
+                        }
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = colors.success, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("$blockedCount apps", fontSize = 11.sp, color = colors.textSecondary)
+                            Text("Blocked apps", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (showUltraFocusExpanded || StudyRepository.youtubeStudyMode || StudyRepository.isStrictMode) colors.warning.copy(alpha = 0.16f) else colors.elevated,
+                        border = BorderStroke(1.dp, if (showUltraFocusExpanded || StudyRepository.youtubeStudyMode || StudyRepository.isStrictMode) colors.warning else colors.border),
+                        modifier = Modifier.weight(1f).clickable {
+                            showUltraFocusExpanded = !showUltraFocusExpanded
+                        }
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = colors.warning, modifier = Modifier.size(20.dp))
+                                Text("FREE", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.success)
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Ultra focus", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text(if (showUltraFocusExpanded) "Hide settings" else "Tap to configure", fontSize = 10.sp, color = colors.textSecondary)
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = showUltraFocusExpanded) {
+                    Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Ultra Focus Settings", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+
+                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Strict mode", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("Cannot quit till timer ends", fontSize = 11.sp, color = colors.textSecondary)
+                                }
+                                Switch(checked = StudyRepository.isStrictMode, onCheckedChange = {
+                                    StudyRepository.isStrictMode = it
+                                    StudyPrefs.saveStats(context)
+                                })
+                            }
+                        }
+
+                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("YouTube Study Mode", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("Allow lectures, block Shorts & entertainment", fontSize = 11.sp, color = colors.warning)
+                                }
+                                Switch(checked = StudyRepository.youtubeStudyMode, onCheckedChange = {
+                                    StudyRepository.youtubeStudyMode = it
+                                    StudyPrefs.saveStats(context)
+                                })
+                            }
+                        }
+
+                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Uninstall Protection", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("Protect ApexStudy during focus", fontSize = 11.sp, color = colors.textSecondary)
+                                }
+                                Switch(checked = StudyRepository.uninstallProtectionEnabled, onCheckedChange = {
+                                    StudyRepository.uninstallProtectionEnabled = it
+                                    StudyPrefs.saveStats(context)
+                                })
+                            }
+                        }
+
+                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Block home screen", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("Keep focus screen locked in view", fontSize = 11.sp, color = colors.textSecondary)
+                                }
+                                Switch(checked = StudyRepository.blockHomeScreenDuringFocus, onCheckedChange = {
+                                    StudyRepository.blockHomeScreenDuringFocus = it
+                                    StudyPrefs.saveStats(context)
+                                })
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = {
+                        showFocusSetupSheet = false
+                        FeedbackHelper.success(context, playChime = false)
+                        FocusTimerService.start(context)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.textPrimary, contentColor = colors.card),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text("Start Focus Now", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
 
     if (showMindfulPauseDialog) {
         AlertDialog(
@@ -418,8 +686,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
             Button(
                 onClick = {
                     if (!isRunning) {
-                        FeedbackHelper.success(context, playChime = false)
-                        FocusTimerService.start(context)
+                        showFocusSetupSheet = true
                     } else if (!StudyRepository.isStrictMode) {
                         showMindfulPauseDialog = true
                     } else if (StudyRepository.hasStrictPin()) {

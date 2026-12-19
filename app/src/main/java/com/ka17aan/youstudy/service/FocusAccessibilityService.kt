@@ -102,7 +102,8 @@ class FocusAccessibilityService : AccessibilityService() {
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
 
         val blockedSnapshot = StudyRepository.blockedApps.toList()
-        var blockedPkg: String? = blockedSnapshot.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
+        val ytStudyAllowed = StudyRepository.youtubeStudyMode && pkg == "com.google.android.youtube"
+        var blockedPkg: String? = if (ytStudyAllowed) null else blockedSnapshot.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
         var isShortsOnly = false
         var customReasonLabel: String? = null
         var isFloatingOrPip = false
@@ -149,7 +150,8 @@ class FocusAccessibilityService : AccessibilityService() {
                 winArea < (fullArea * 0.45)
 
             if (blockedPkg == null) {
-                val match = blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
+                val winYtAllowed = StudyRepository.youtubeStudyMode && winPkg == "com.google.android.youtube"
+                val match = if (winYtAllowed) null else blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
                 if (match != null) {
                     blockedPkg = match.packageName
                     if (isRealPipWindow) {
@@ -191,6 +193,20 @@ class FocusAccessibilityService : AccessibilityService() {
                     blockedPkg = pkg
                     isShortsOnly = true
                     customReasonLabel = shortLabel
+                    reasonType = "shorts"
+                } else if (StudyRepository.youtubeStudyMode && pkg == "com.google.android.youtube") {
+                    val title = extractYouTubeTitle(root)?.lowercase().orEmpty()
+                    val badKeywords = listOf(
+                        "prank", "roast", "bgmi", "pubg", "free fire", "gaming", "vlog",
+                        "reaction", "memes", "comedy", "tiktok", "reels", "trailer",
+                        "music video", "official video", "status video"
+                    )
+                    if (title.isNotBlank() && badKeywords.any { title.contains(it) }) {
+                        blockedPkg = pkg
+                        isShortsOnly = false
+                        customReasonLabel = "YouTube Study Mode"
+                        reasonType = "yt_study"
+                    }
                 }
             }
         }

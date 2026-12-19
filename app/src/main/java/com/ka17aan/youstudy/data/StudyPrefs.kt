@@ -83,6 +83,10 @@ object StudyPrefs {
         StudyRepository.blockFloatingWindows = p.getBoolean("block_floating_windows", true)
         StudyRepository.uninstallProtectionEnabled = p.getBoolean("uninstall_protection_enabled", false)
         StudyRepository.blockAdultContent = p.getBoolean("block_adult_content", true)
+        StudyRepository.focusBreakCount = p.getInt("focus_break_count", 1).coerceIn(0, 5)
+        StudyRepository.focusBreakMinutes = p.getInt("focus_break_minutes", 5).coerceIn(1, 30)
+        StudyRepository.youtubeStudyMode = p.getBoolean("youtube_study_mode", false)
+        StudyRepository.blockHomeScreenDuringFocus = p.getBoolean("block_home_screen_focus", false)
         val rawLimits = p.getString("app_daily_limits_json", "") ?: ""
         StudyRepository.appDailyLimitsMinutes.clear()
         if (rawLimits.trimStart().startsWith("{")) {
@@ -514,6 +518,10 @@ object StudyPrefs {
             putBoolean("block_floating_windows", StudyRepository.blockFloatingWindows)
             putBoolean("uninstall_protection_enabled", StudyRepository.uninstallProtectionEnabled)
             putBoolean("block_adult_content", StudyRepository.blockAdultContent)
+            putInt("focus_break_count", StudyRepository.focusBreakCount)
+            putInt("focus_break_minutes", StudyRepository.focusBreakMinutes)
+            putBoolean("youtube_study_mode", StudyRepository.youtubeStudyMode)
+            putBoolean("block_home_screen_focus", StudyRepository.blockHomeScreenDuringFocus)
             putString("app_daily_limits_json", limitsJson.toString())
             putString("blocked_websites_csv", StudyRepository.blockedWebsites.joinToString(","))
             putInt("focus_xp", StudyRepository.focusXp)

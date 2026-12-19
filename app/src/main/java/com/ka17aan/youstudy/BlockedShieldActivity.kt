@@ -329,6 +329,7 @@ class BlockedShieldActivity : ComponentActivity() {
                     reasonType == "split_screen" -> "Split screen is blocked\nfor $blockedAppName"
                     reasonType == "floating" || wasPip -> "Popup window blocked\nfor $blockedAppName"
                     reasonType == "adult" -> "Adult content blocked\nStay focused"
+                    reasonType == "yt_study" -> "Blocked by\nYouTube Study Mode"
                     else -> "$blockedAppName is blocked\nduring deep focus"
                 }
 
@@ -431,6 +432,7 @@ class BlockedShieldActivity : ComponentActivity() {
                                     "split_screen" -> "You cannot use blocked apps in split screen during your focus session."
                                     "floating" -> "You cannot use blocked apps in a floating or PiP window during focus."
                                     "adult" -> "Offline 18+ filter is active to protect your focus."
+                                    "yt_study" -> "Only educational lectures and study videos are allowed while YouTube Study Mode is ON."
                                     else -> "Stay locked in. Your focus session protects your study time."
                                 },
                                 color = textSecondary,
