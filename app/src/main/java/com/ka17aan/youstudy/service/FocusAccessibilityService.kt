@@ -17,6 +17,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.ka17aan.youstudy.BlockedShieldActivity
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
@@ -26,6 +27,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastRedirectTime = 0L
     private var lastBlockedPkg = ""
     private var lastWasShortsOnly = false
+    private var lastWasPip = false
     private var lastPrefsSaveTime = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var overlayCoverView: View? = null
@@ -70,6 +72,7 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
         if (!StudyRepository.isSessionActive) return
+        // Ignore our own app, system UI, settings, and input methods
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
 
         val blockedSnapshot = StudyRepository.blockedApps.toList()
@@ -94,32 +97,38 @@ class FocusAccessibilityService : AccessibilityService() {
         val displayMetrics = resources.displayMetrics
         val fullArea = displayMetrics.widthPixels.toLong() * displayMetrics.heightPixels.toLong()
 
+        // Inspect application windows carefully to avoid false positives on Recents / system overlays
         for (win in windows) {
+            if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = win.root ?: continue
             val winPkg = root.packageName?.toString() ?: continue
-            if (winPkg == packageName) continue
+            if (winPkg == packageName || winPkg == "com.android.systemui") continue
 
             val rect = Rect()
             win.getBoundsInScreen(rect)
             val winArea = rect.width().toLong() * rect.height().toLong()
-            val isSmallFloating = fullArea > 0L && winArea > 0L && winArea < (fullArea * 0.65)
+            val isRealPipWindow = fullArea > 0L &&
+                winArea > (fullArea * 0.03) &&
+                winArea < (fullArea * 0.45)
 
             if (blockedPkg == null) {
                 val match = blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
                 if (match != null) {
                     blockedPkg = match.packageName
-                    isFloatingOrPip = isSmallFloating
+                    isFloatingOrPip = isRealPipWindow
                     break
                 }
-                val shortLabel = detectBlockedShortFeed(winPkg, root)
-                if (shortLabel != null) {
-                    blockedPkg = winPkg
-                    isShortsOnly = true
-                    customReasonLabel = shortLabel
-                    isFloatingOrPip = isSmallFloating
-                    break
+                // Only check Shorts/Reels on full-screen app windows, never tiny thumbnails/PiP
+                if (!isRealPipWindow && winPkg == pkg) {
+                    val shortLabel = detectBlockedShortFeed(winPkg, root, rect)
+                    if (shortLabel != null) {
+                        blockedPkg = winPkg
+                        isShortsOnly = true
+                        customReasonLabel = shortLabel
+                        break
+                    }
                 }
-            } else if (winPkg == blockedPkg && isSmallFloating) {
+            } else if (winPkg == blockedPkg && isRealPipWindow) {
                 isFloatingOrPip = true
                 break
             }
@@ -128,7 +137,9 @@ class FocusAccessibilityService : AccessibilityService() {
         if (blockedPkg == null) {
             val root = rootInActiveWindow
             if (root != null) {
-                val shortLabel = detectBlockedShortFeed(pkg, root)
+                val rootRect = Rect()
+                root.getBoundsInScreen(rootRect)
+                val shortLabel = detectBlockedShortFeed(pkg, root, rootRect)
                 if (shortLabel != null) {
                     blockedPkg = pkg
                     isShortsOnly = true
@@ -140,18 +151,23 @@ class FocusAccessibilityService : AccessibilityService() {
         if (blockedPkg != null) {
             val now = System.currentTimeMillis()
             val isWindowSwitch = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            val isSameTrigger = blockedPkg == lastBlockedPkg && isShortsOnly == lastWasShortsOnly
+            val isSameTrigger = blockedPkg == lastBlockedPkg &&
+                isShortsOnly == lastWasShortsOnly &&
+                isFloatingOrPip == lastWasPip
+
             val minCooldown = when {
+                isFloatingOrPip && isSameTrigger -> 1500L
+                isShortsOnly -> 900L
                 !isShortsOnly && isWindowSwitch && !isSameTrigger -> 80L
-                !isShortsOnly && isWindowSwitch -> 160L
-                isShortsOnly -> 500L
-                else -> 320L
+                !isShortsOnly && isWindowSwitch -> 220L
+                else -> 400L
             }
             if (now - lastRedirectTime <= minCooldown) return
 
             lastRedirectTime = now
             lastBlockedPkg = blockedPkg
             lastWasShortsOnly = isShortsOnly
+            lastWasPip = isFloatingOrPip
             StudyRepository.pickupsBlocked++
             if (now - lastPrefsSaveTime > 2000L) {
                 lastPrefsSaveTime = now
@@ -167,23 +183,21 @@ class FocusAccessibilityService : AccessibilityService() {
 
             val displayLabel = customReasonLabel ?: appLabel
 
+            // 1. Always stop media immediately so no video/audio continues playing
+            pauseActiveMedia()
+
             if (isShortsOnly && !isFloatingOrPip) {
-                // Immediately stop Shorts/Reels playback so no video/audio continues playing
-                pauseActiveMedia()
-                // Back out of the Shorts/Reels player so parent app lectures stay accessible
+                // Back out of the Shorts/Reels player so parent app normal feed stays open
                 performGlobalAction(GLOBAL_ACTION_BACK)
-            } else {
-                // Full-app / Website / PiP block: cover screen instantly with zero peek/flash
+            } else if (!isFloatingOrPip) {
+                // Full-app / website block: brief anti-flicker cover, then launch Shield DIRECTLY
+                // (No GLOBAL_ACTION_HOME before startActivity, so Vivo/Funtouch OS never suppresses Shield!)
                 showAntiFlickerOverlay()
-                pauseActiveMedia()
-                performGlobalAction(GLOBAL_ACTION_HOME)
             }
 
             val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
                         Intent.FLAG_ACTIVITY_NO_ANIMATION or
                         Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 )
@@ -200,12 +214,10 @@ class FocusAccessibilityService : AccessibilityService() {
         try {
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
 
-            // 1. Dispatch explicit PAUSE media key event to active media session
             val eventTime = SystemClock.uptimeMillis()
             audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
             audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
 
-            // 2. Request transient audio focus so YouTube / IG / Snapchat / FB immediately pause playback
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -234,28 +246,46 @@ class FocusAccessibilityService : AccessibilityService() {
         activePauseFocusRequest = null
     }
 
-    private fun detectBlockedShortFeed(pkg: String, root: AccessibilityNodeInfo): String? {
+    private fun hasVisibleNodeWithId(root: AccessibilityNodeInfo, id: String, minScreenHeightPx: Int): Boolean {
+        val nodes = root.findAccessibilityNodeInfosByViewId(id) ?: return false
+        for (node in nodes) {
+            if (!node.isVisibleToUser) continue
+            val r = Rect()
+            node.getBoundsInScreen(r)
+            if (r.height() >= minScreenHeightPx && r.width() > 0) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun detectBlockedShortFeed(pkg: String, root: AccessibilityNodeInfo, windowRect: Rect): String? {
         if (!StudyRepository.blockReelsAndShorts) return null
+        val minHeight = (windowRect.height() * 0.50f).toInt().coerceAtLeast(300)
+
         if (pkg == "com.google.android.youtube" && StudyRepository.blockYouTubeShorts) {
-            val ids = listOf(
-                "com.google.android.youtube:id/reel_recycler",
+            // Only match the actual full-screen Shorts player — NOT the small Home feed Shorts shelf
+            val playerIds = listOf(
                 "com.google.android.youtube:id/reel_watch_fragment_root",
-                "com.google.android.youtube:id/reel_player_page_container"
+                "com.google.android.youtube:id/reel_player_page_container",
+                "com.google.android.youtube:id/reel_player_overlay_actions_container"
             )
-            if (ids.any { !root.findAccessibilityNodeInfosByViewId(it).isNullOrEmpty() }) return "YouTube Shorts"
+            if (playerIds.any { hasVisibleNodeWithId(root, it, minHeight) }) {
+                return "YouTube Shorts"
+            }
         }
         if (pkg == "com.instagram.android" && StudyRepository.blockInstagramReels) {
-            if (!root.findAccessibilityNodeInfosByViewId("com.instagram.android:id/clips_viewer_view_pager").isNullOrEmpty()) {
+            if (hasVisibleNodeWithId(root, "com.instagram.android:id/clips_viewer_view_pager", minHeight)) {
                 return "Instagram Reels"
             }
         }
         if (pkg == "com.snapchat.android" && StudyRepository.blockSnapchatSpotlight) {
-            if (!root.findAccessibilityNodeInfosByViewId("com.snapchat.android:id/spotlight_feed_container").isNullOrEmpty()) {
+            if (hasVisibleNodeWithId(root, "com.snapchat.android:id/spotlight_feed_container", minHeight)) {
                 return "Snapchat Spotlight"
             }
         }
         if (pkg == "com.facebook.katana" && StudyRepository.blockFacebookReels) {
-            if (!root.findAccessibilityNodeInfosByViewId("com.facebook.katana:id/reels_viewer_container").isNullOrEmpty()) {
+            if (hasVisibleNodeWithId(root, "com.facebook.katana:id/reels_viewer_container", minHeight)) {
                 return "Facebook Reels"
             }
         }
@@ -302,7 +332,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 wm.addView(cover, params)
                 overlayCoverView = cover
             }
-            mainHandler.postDelayed(hideOverlayRunnable, 380L)
+            mainHandler.postDelayed(hideOverlayRunnable, 260L)
         } catch (_: Exception) {}
     }
 
