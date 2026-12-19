@@ -42,6 +42,11 @@ import com.ka17aan.youstudy.data.SecurityUtils
 import com.ka17aan.youstudy.data.StudyPrefs
 import com.ka17aan.youstudy.data.StudyRepository
 import com.ka17aan.youstudy.data.TimerMode
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import com.ka17aan.youstudy.service.ApexDeviceAdminReceiver
 import com.ka17aan.youstudy.service.FocusTimerService
 import com.ka17aan.youstudy.ui.components.MetricPill
 import com.ka17aan.youstudy.ui.components.SaasCard
@@ -94,9 +99,14 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
         label = "breath_scale"
     )
 
-    val mins = displaySeconds / 60
+    val hrs = displaySeconds / 3600
+    val mins = (displaySeconds % 3600) / 60
     val secs = displaySeconds % 60
-    val timeText = String.format(Locale.US, "%02d:%02d", mins, secs)
+    val timeText = if (hrs > 0) {
+        String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+    } else {
+        String.format(Locale.US, "%02d:%02d", mins, secs)
+    }
 
     if (showCustomDurationDialog) {
         AlertDialog(
@@ -361,8 +371,22 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                                     Text("Uninstall Protection", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                                     Text("Cannot uninstall ApexStudy app", fontSize = 11.sp, color = colors.textSecondary)
                                 }
-                                Switch(checked = StudyRepository.uninstallProtectionEnabled, onCheckedChange = {
-                                    StudyRepository.uninstallProtectionEnabled = it
+                                Switch(checked = StudyRepository.uninstallProtectionEnabled, onCheckedChange = { enable ->
+                                    val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                                    val adminComponent = ComponentName(context, ApexDeviceAdminReceiver::class.java)
+                                    if (enable) {
+                                        try {
+                                            val adminIntent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Blocks uninstalling ApexStudy during Strict Mode and active focus sessions.")
+                                            }
+                                            context.startActivity(adminIntent)
+                                        } catch (_: Exception) {}
+                                        StudyRepository.uninstallProtectionEnabled = true
+                                    } else {
+                                        try { dpm?.removeActiveAdmin(adminComponent) } catch (_: Exception) {}
+                                        StudyRepository.uninstallProtectionEnabled = false
+                                    }
                                     StudyPrefs.saveStats(context)
                                 })
                             }
@@ -696,7 +720,7 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(text = timeText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                Text(text = timeText, fontSize = if (hrs > 0) 34.sp else 44.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
                 AnimatedVisibility(visible = StudyRepository.isStrictMode) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.warning, modifier = Modifier.size(13.dp))

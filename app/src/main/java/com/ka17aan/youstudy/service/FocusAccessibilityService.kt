@@ -71,8 +71,10 @@ class FocusAccessibilityService : AccessibilityService() {
                 }
             }
         }
-        // Uninstall Protection works even outside an active timer session
-        if (StudyRepository.uninstallProtectionEnabled && isUninstallAttempt(pkg)) {
+        // Uninstall Protection works whenever explicitly enabled OR during active Strict Mode
+        val guardUninstall = StudyRepository.uninstallProtectionEnabled ||
+            (StudyRepository.isStrictMode && StudyRepository.isSessionActive)
+        if (guardUninstall && isUninstallAttempt(pkg)) {
             val now = System.currentTimeMillis()
             if (now - lastRedirectTime > 900L) {
                 lastRedirectTime = now
@@ -427,15 +429,42 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     private fun isUninstallAttempt(pkg: String): Boolean {
-        val isInstaller = pkg == "com.android.packageinstaller" ||
-            pkg == "com.google.android.packageinstaller" ||
-            pkg == "com.android.settings"
-        if (!isInstaller) return false
-        val root = rootInActiveWindow ?: return false
-        val text = collectSmallText(root, StringBuilder(), 0).lowercase()
-        val mentionsOurApp = text.contains("apexstudy") || text.contains("you study") || text.contains("ka17aan")
-        val mentionsUninstall = text.contains("uninstall") || text.contains("remove app") || text.contains("deactivate")
-        return mentionsOurApp && mentionsUninstall
+        val checkPackages = listOf(
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller",
+            "com.android.settings",
+            "com.android.vending",
+            "com.vivo.appstore",
+            "com.bbk.launcher2",
+            "com.android.launcher",
+            "com.android.launcher3",
+            "com.miui.home",
+            "com.sec.android.app.launcher",
+            "com.oneplus.launcher",
+            "com.oppo.launcher",
+            "com.coloros.launcher"
+        )
+        val isSensitivePkg = checkPackages.any { pkg.contains(it, ignoreCase = true) || pkg == it }
+        if (!isSensitivePkg) return false
+
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { roots.add(it) }
+        for (win in windows) {
+            win.root?.let { roots.add(it) }
+        }
+
+        for (root in roots) {
+            val text = collectSmallText(root, StringBuilder(), 0).lowercase()
+            val mentionsOurApp = text.contains("apexstudy") || text.contains("you study") || text.contains("ka17aan")
+            if (!mentionsOurApp) continue
+            val mentionsDanger = text.contains("uninstall") ||
+                text.contains("remove app") ||
+                text.contains("deactivate") ||
+                text.contains("delete app") ||
+                (StudyRepository.isStrictMode && StudyRepository.isSessionActive && text.contains("force stop"))
+            if (mentionsDanger) return true
+        }
+        return false
     }
 
     private fun collectSmallText(node: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int): String {

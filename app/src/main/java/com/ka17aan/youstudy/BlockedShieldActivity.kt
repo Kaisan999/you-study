@@ -115,9 +115,14 @@ class BlockedShieldActivity : ComponentActivity() {
             }
 
             val remSec = StudyRepository.remainingSeconds
-            val mins = remSec / 60
+            val hrs = remSec / 3600
+            val mins = (remSec % 3600) / 60
             val secs = remSec % 60
-            val timeStr = String.format(Locale.US, "%02d:%02d", mins, secs)
+            val timeStr = if (hrs > 0) {
+                String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+            } else {
+                String.format(Locale.US, "%02d:%02d", mins, secs)
+            }
 
             if (isShortsOnly) {
                 // Translucent Bottom Sheet mode for Shorts / Reels / Spotlight
