@@ -71,10 +71,8 @@ class FocusAccessibilityService : AccessibilityService() {
                 }
             }
         }
-        // Uninstall Protection works whenever explicitly enabled OR during active Strict Mode
-        val guardUninstall = StudyRepository.uninstallProtectionEnabled ||
-            (StudyRepository.isStrictMode && StudyRepository.isSessionActive)
-        if (guardUninstall && isUninstallAttempt(pkg)) {
+        // Strictly respect the user's Uninstall Protection toggle
+        if (StudyRepository.uninstallProtectionEnabled && isUninstallAttempt(pkg)) {
             val now = System.currentTimeMillis()
             if (now - lastRedirectTime > 900L) {
                 lastRedirectTime = now
@@ -103,28 +101,6 @@ class FocusAccessibilityService : AccessibilityService() {
         // Ignore our own app, system UI, settings, and input methods
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
 
-        val blockedSnapshot = StudyRepository.blockedApps.toList()
-        val ytStudyAllowed = StudyRepository.youtubeStudyMode && pkg == "com.google.android.youtube"
-        var blockedPkg: String? = if (ytStudyAllowed) null else blockedSnapshot.firstOrNull { it.packageName == pkg && it.isBlocked }?.packageName
-        var isShortsOnly = false
-        var customReasonLabel: String? = null
-        var isFloatingOrPip = false
-        var reasonType = "app"
-
-        // Website & Adult Content Blocker check inside browsers
-        if (blockedPkg == null && isBrowserPackage(pkg) && (StudyRepository.blockedWebsites.isNotEmpty() || StudyRepository.blockAdultContent)) {
-            val root = rootInActiveWindow
-            if (root != null) {
-                val blockedSite = findBlockedWebsiteInBrowser(root)
-                if (blockedSite != null) {
-                    blockedPkg = pkg
-                    isShortsOnly = false
-                    customReasonLabel = blockedSite
-                    reasonType = if (blockedSite == "Adult content (18+)") "adult" else "website"
-                }
-            }
-        }
-
         val displayMetrics = resources.displayMetrics
         val fullArea = displayMetrics.widthPixels.toLong() * displayMetrics.heightPixels.toLong()
         val fullHeight = displayMetrics.heightPixels
@@ -137,35 +113,66 @@ class FocusAccessibilityService : AccessibilityService() {
         }
         val isSplitScreenMode = splitWindowCount >= 2
 
-        // Inspect application windows carefully to avoid false positives on Recents / system overlays
-        for (win in appWindows) {
-            val root = win.root ?: continue
-            val winPkg = root.packageName?.toString() ?: continue
-            if (winPkg == packageName || winPkg == "com.android.systemui") continue
+        val blockedSnapshot = StudyRepository.blockedApps.toList()
+        var blockedPkg: String? = null
+        var isShortsOnly = false
+        var customReasonLabel: String? = null
+        var isFloatingOrPip = false
+        var reasonType = "app"
 
-            val rect = Rect()
-            win.getBoundsInScreen(rect)
-            val winArea = rect.width().toLong() * rect.height().toLong()
-            val isRealPipWindow = StudyRepository.blockFloatingWindows &&
-                fullArea > 0L &&
-                winArea > (fullArea * 0.03) &&
-                winArea < (fullArea * 0.45)
+        // Global Split Screen blocker during focus when toggle is ON
+        if (StudyRepository.blockSplitScreen && isSplitScreenMode) {
+            val offendingSplitWin = appWindows.firstOrNull { win ->
+                val wp = win.root?.packageName?.toString() ?: return@firstOrNull false
+                wp != packageName && wp != "com.android.systemui" && wp != "com.android.settings"
+            }
+            if (offendingSplitWin != null) {
+                blockedPkg = offendingSplitWin.root?.packageName?.toString()
+                isFloatingOrPip = false
+                reasonType = "split_screen"
+            }
+        }
 
-            if (blockedPkg == null) {
+        // Inspect every application window for Floating/Popup/PiP, blocked apps, and Shorts/Reels
+        if (blockedPkg == null) {
+            for (win in appWindows) {
+                val root = win.root ?: continue
+                val winPkg = root.packageName?.toString() ?: continue
+                if (winPkg == packageName || winPkg == "com.android.systemui") continue
+
+                val rect = Rect()
+                win.getBoundsInScreen(rect)
+                val winArea = rect.width().toLong() * rect.height().toLong()
+                // Vivo/OEM Smart Sidebar popup windows can be up to ~68% of screen area
+                val isFloatingSize = !isSplitScreenMode && (
+                    win.isInPictureInPictureMode ||
+                        (fullArea > 0L && winArea > (fullArea * 0.03) && winArea < (fullArea * 0.68))
+                    )
+
+                // If Block Floating Window is ON during focus, block ANY floating/popup/PiP window
+                if (isFloatingSize && StudyRepository.blockFloatingWindows) {
+                    if (winPkg != "com.android.settings") {
+                        blockedPkg = winPkg
+                        isFloatingOrPip = true
+                        reasonType = "floating"
+                        break
+                    }
+                }
+
+                // If user explicitly turned Floating or Split Screen OFF, skip those window types
+                if (isFloatingSize && !StudyRepository.blockFloatingWindows) continue
+                if (isSplitScreenMode && !StudyRepository.blockSplitScreen) continue
+
                 val winYtAllowed = StudyRepository.youtubeStudyMode && winPkg == "com.google.android.youtube"
                 val match = if (winYtAllowed) null else blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
                 if (match != null) {
                     blockedPkg = match.packageName
-                    if (isRealPipWindow) {
-                        isFloatingOrPip = true
-                        reasonType = "floating"
-                    } else if (StudyRepository.blockSplitScreen && isSplitScreenMode) {
-                        reasonType = "split_screen"
-                    }
+                    reasonType = "app"
                     break
                 }
-                // Only check Shorts/Reels on full-screen app windows, never tiny thumbnails/PiP
-                if (!isRealPipWindow && winPkg == pkg) {
+
+                // Only check Shorts/Reels on full-screen app windows
+                if (!isFloatingSize && !isSplitScreenMode && winPkg == pkg) {
                     val shortLabel = detectBlockedShortFeed(winPkg, root, rect)
                     if (shortLabel != null) {
                         blockedPkg = winPkg
@@ -175,13 +182,23 @@ class FocusAccessibilityService : AccessibilityService() {
                         break
                     }
                 }
-            } else if (winPkg == blockedPkg && isRealPipWindow) {
-                isFloatingOrPip = true
-                reasonType = "floating"
-                break
-            } else if (winPkg == blockedPkg && StudyRepository.blockSplitScreen && isSplitScreenMode) {
-                reasonType = "split_screen"
-                break
+            }
+        }
+
+        // Website & Adult Content Blocker check inside browsers (respects split/floating toggles too)
+        if (blockedPkg == null && isBrowserPackage(pkg) && (StudyRepository.blockedWebsites.isNotEmpty() || StudyRepository.blockAdultContent)) {
+            val allowBrowserCheck = (!isSplitScreenMode || StudyRepository.blockSplitScreen)
+            if (allowBrowserCheck) {
+                val root = rootInActiveWindow
+                if (root != null) {
+                    val blockedSite = findBlockedWebsiteInBrowser(root)
+                    if (blockedSite != null) {
+                        blockedPkg = pkg
+                        isShortsOnly = false
+                        customReasonLabel = blockedSite
+                        reasonType = if (blockedSite == "Adult content (18+)") "adult" else "website"
+                    }
+                }
             }
         }
 
@@ -455,6 +472,14 @@ class FocusAccessibilityService : AccessibilityService() {
 
         for (root in roots) {
             val text = collectSmallText(root, StringBuilder(), 0).lowercase()
+            // CRITICAL: Never block Android's own "Activate device administrator?" prompt!
+            val isDeviceAdminActivation = text.contains("activate device admin") ||
+                text.contains("activate this device admin") ||
+                text.contains("allow this administrator") ||
+                text.contains("activating device manager") ||
+                text.contains("lock the screen")
+            if (isDeviceAdminActivation) continue
+
             val mentionsOurApp = text.contains("apexstudy") || text.contains("you study") || text.contains("ka17aan")
             if (!mentionsOurApp) continue
             val mentionsDanger = text.contains("uninstall") ||

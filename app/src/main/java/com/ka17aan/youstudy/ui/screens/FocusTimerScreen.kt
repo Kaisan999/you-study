@@ -382,12 +382,11 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                                             }
                                             context.startActivity(adminIntent)
                                         } catch (_: Exception) {}
-                                        StudyRepository.uninstallProtectionEnabled = true
                                     } else {
                                         try { dpm?.removeActiveAdmin(adminComponent) } catch (_: Exception) {}
                                         StudyRepository.uninstallProtectionEnabled = false
+                                        StudyPrefs.saveStats(context)
                                     }
-                                    StudyPrefs.saveStats(context)
                                 })
                             }
                         }

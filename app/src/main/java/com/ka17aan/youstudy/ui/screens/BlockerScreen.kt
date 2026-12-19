@@ -27,6 +27,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +57,21 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
     var showAddSiteDialog by remember { mutableStateOf(false) }
     var newSiteInput by remember { mutableStateOf("") }
     var refreshTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val dpmCheck = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                val adminCheck = ComponentName(context, ApexDeviceAdminReceiver::class.java)
+                val activeNow = try { dpmCheck?.isAdminActive(adminCheck) == true } catch (_: Exception) { false }
+                StudyRepository.uninstallProtectionEnabled = activeNow
+                StudyPrefs.saveStats(context)
+                refreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val hasUsagePerm = remember(refreshTick) { UsageStatsHelper.hasPermission(context) }
     val allUsage = remember(hasUsagePerm, refreshTick, StudyRepository.blockedApps.size) {
@@ -338,8 +356,8 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
 
             ShortFeedToggleRow(
                 "Uninstall Protection",
-                if (isAdminActive) "Active • Blocks uninstalling ApexStudy" else "Prevent removing app during focus",
-                StudyRepository.uninstallProtectionEnabled || isAdminActive,
+                if (isAdminActive) "Active • Device Admin ON" else "Tap to activate Device Admin protection",
+                isAdminActive,
                 Icons.Rounded.DeleteOutline
             ) { enable ->
                 if (enable) {
@@ -350,12 +368,11 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
                         }
                         context.startActivity(intent)
                     } catch (_: Exception) {}
-                    StudyRepository.uninstallProtectionEnabled = true
                 } else {
                     try { dpm?.removeActiveAdmin(adminComponent) } catch (_: Exception) {}
                     StudyRepository.uninstallProtectionEnabled = false
+                    StudyPrefs.saveStats(context)
                 }
-                StudyPrefs.saveStats(context)
                 refreshTick++
             }
             ShortFeedToggleRow(
