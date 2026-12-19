@@ -301,20 +301,20 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(8.dp))
 
-            ShortFeedToggleRow("YouTube Shorts", "Allow full lectures, block Shorts feed", StudyRepository.blockYouTubeShorts) {
+            ShortFeedToggleRow("YouTube Shorts", "Allow full lectures, block Shorts feed", StudyRepository.blockYouTubeShorts, Icons.Rounded.OndemandVideo) {
                 StudyRepository.blockYouTubeShorts = it
                 StudyRepository.hideShorts = it
                 StudyPrefs.saveStats(context)
             }
-            ShortFeedToggleRow("IG Reels", "Block Instagram Reels endless scroll", StudyRepository.blockInstagramReels) {
+            ShortFeedToggleRow("IG Reels", "Block Instagram Reels endless scroll", StudyRepository.blockInstagramReels, Icons.Rounded.MovieFilter) {
                 StudyRepository.blockInstagramReels = it
                 StudyPrefs.saveStats(context)
             }
-            ShortFeedToggleRow("Snapchat Spotlight", "Block Spotlight short videos", StudyRepository.blockSnapchatSpotlight) {
+            ShortFeedToggleRow("Snapchat Spotlight", "Block Spotlight short videos", StudyRepository.blockSnapchatSpotlight, Icons.Rounded.AutoAwesomeMotion) {
                 StudyRepository.blockSnapchatSpotlight = it
                 StudyPrefs.saveStats(context)
             }
-            ShortFeedToggleRow("Facebook Reels", "Block Facebook Reels feed", StudyRepository.blockFacebookReels) {
+            ShortFeedToggleRow("Facebook Reels", "Block Facebook Reels feed", StudyRepository.blockFacebookReels, Icons.Rounded.VideoLibrary) {
                 StudyRepository.blockFacebookReels = it
                 StudyPrefs.saveStats(context)
             }
@@ -339,7 +339,8 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             ShortFeedToggleRow(
                 "Uninstall Protection",
                 if (isAdminActive) "Active • Blocks uninstalling ApexStudy" else "Prevent removing app during focus",
-                StudyRepository.uninstallProtectionEnabled || isAdminActive
+                StudyRepository.uninstallProtectionEnabled || isAdminActive,
+                Icons.Rounded.DeleteOutline
             ) { enable ->
                 if (enable) {
                     try {
@@ -360,7 +361,8 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             ShortFeedToggleRow(
                 "Block Split Screen",
                 "Cannot use blocked apps in split view",
-                StudyRepository.blockSplitScreen
+                StudyRepository.blockSplitScreen,
+                Icons.Rounded.Splitscreen
             ) {
                 StudyRepository.blockSplitScreen = it
                 StudyPrefs.saveStats(context)
@@ -368,7 +370,8 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             ShortFeedToggleRow(
                 "Block Floating Window",
                 "Block popup & PiP windows of distractions",
-                StudyRepository.blockFloatingWindows
+                StudyRepository.blockFloatingWindows,
+                Icons.Rounded.PictureInPictureAlt
             ) {
                 StudyRepository.blockFloatingWindows = it
                 StudyPrefs.saveStats(context)
@@ -376,7 +379,8 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             ShortFeedToggleRow(
                 "Block Adult Content (18+)",
                 "Offline browser filter for adult sites",
-                StudyRepository.blockAdultContent
+                StudyRepository.blockAdultContent,
+                Icons.Rounded.NoAdultContent
             ) {
                 StudyRepository.blockAdultContent = it
                 StudyPrefs.saveStats(context)
@@ -646,20 +650,30 @@ private fun ShortFeedToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = LocalStudyColors.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colors.card,
         border = BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (checked) colors.textPrimary else colors.textSecondary,
+                    modifier = Modifier.size(23.dp)
+                )
+                Spacer(modifier = Modifier.width(13.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                 Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)

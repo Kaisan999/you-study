@@ -284,11 +284,18 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                     Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Ultra Focus Settings", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
 
-                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = if (StudyRepository.isStrictMode) colors.textPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Strict mode", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                                    Text("Cannot quit till timer ends", fontSize = 11.sp, color = colors.textSecondary)
+                                    Text("Strict mode", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("You cannot quit till timer ends", fontSize = 11.sp, color = colors.textSecondary)
                                 }
                                 Switch(checked = StudyRepository.isStrictMode, onCheckedChange = {
                                     StudyRepository.isStrictMode = it
@@ -297,11 +304,42 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                             }
                         }
 
-                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = if (StudyRepository.youtubeStudyMode) colors.textPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("YouTube Study Mode", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                                    Text("Allow lectures, block Shorts & entertainment", fontSize = 11.sp, color = colors.warning)
+                                    Text("YouTube Study Mode", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = colors.card,
+                                        border = BorderStroke(1.dp, colors.border)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Favorite,
+                                                contentDescription = null,
+                                                tint = Color(0xFFD95B7A),
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = "Students' favorite feature",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = colors.textSecondary
+                                            )
+                                        }
+                                    }
                                 }
                                 Switch(checked = StudyRepository.youtubeStudyMode, onCheckedChange = {
                                     StudyRepository.youtubeStudyMode = it
@@ -310,11 +348,18 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                             }
                         }
 
-                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = if (StudyRepository.uninstallProtectionEnabled) colors.textPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Uninstall Protection", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                                    Text("Protect ApexStudy during focus", fontSize = 11.sp, color = colors.textSecondary)
+                                    Text("Uninstall Protection", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("Cannot uninstall ApexStudy app", fontSize = 11.sp, color = colors.textSecondary)
                                 }
                                 Switch(checked = StudyRepository.uninstallProtectionEnabled, onCheckedChange = {
                                     StudyRepository.uninstallProtectionEnabled = it
@@ -323,10 +368,17 @@ fun FocusTimerScreen(onOpenSetup: () -> Unit, onOpenBlocker: () -> Unit) {
                             }
                         }
 
-                        Surface(shape = RoundedCornerShape(14.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.elevated, border = BorderStroke(1.dp, colors.border)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Home,
+                                    contentDescription = null,
+                                    tint = if (StudyRepository.blockHomeScreenDuringFocus) colors.textPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Block home screen", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                    Text("Block home screen", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                                     Text("Keep focus screen locked in view", fontSize = 11.sp, color = colors.textSecondary)
                                 }
                                 Switch(checked = StudyRepository.blockHomeScreenDuringFocus, onCheckedChange = {
