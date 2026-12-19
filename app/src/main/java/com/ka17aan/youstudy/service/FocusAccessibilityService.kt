@@ -71,6 +71,32 @@ class FocusAccessibilityService : AccessibilityService() {
                 }
             }
         }
+        // Uninstall Protection works even outside an active timer session
+        if (StudyRepository.uninstallProtectionEnabled && isUninstallAttempt(pkg)) {
+            val now = System.currentTimeMillis()
+            if (now - lastRedirectTime > 900L) {
+                lastRedirectTime = now
+                lastBlockedPkg = packageName
+                lastWasShortsOnly = false
+                lastWasPip = false
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                val shieldIntent = Intent(this, BlockedShieldActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+                    putExtra("blocked_pkg", packageName)
+                    putExtra("blocked_app_name", "ApexStudy")
+                    putExtra("is_shorts_only", false)
+                    putExtra("was_pip", false)
+                    putExtra("reason_type", "uninstall")
+                }
+                startActivity(shieldIntent)
+            }
+            return
+        }
+
         if (!StudyRepository.isSessionActive) return
         // Ignore our own app, system UI, settings, and input methods
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
@@ -80,9 +106,10 @@ class FocusAccessibilityService : AccessibilityService() {
         var isShortsOnly = false
         var customReasonLabel: String? = null
         var isFloatingOrPip = false
+        var reasonType = "app"
 
-        // Website Blocker check inside browsers
-        if (blockedPkg == null && isBrowserPackage(pkg) && StudyRepository.blockedWebsites.isNotEmpty()) {
+        // Website & Adult Content Blocker check inside browsers
+        if (blockedPkg == null && isBrowserPackage(pkg) && (StudyRepository.blockedWebsites.isNotEmpty() || StudyRepository.blockAdultContent)) {
             val root = rootInActiveWindow
             if (root != null) {
                 val blockedSite = findBlockedWebsiteInBrowser(root)
@@ -90,16 +117,25 @@ class FocusAccessibilityService : AccessibilityService() {
                     blockedPkg = pkg
                     isShortsOnly = false
                     customReasonLabel = blockedSite
+                    reasonType = if (blockedSite == "Adult content (18+)") "adult" else "website"
                 }
             }
         }
 
         val displayMetrics = resources.displayMetrics
         val fullArea = displayMetrics.widthPixels.toLong() * displayMetrics.heightPixels.toLong()
+        val fullHeight = displayMetrics.heightPixels
+
+        val appWindows = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val splitWindowCount = appWindows.count { win ->
+            val r = Rect()
+            win.getBoundsInScreen(r)
+            fullHeight > 0 && r.height() >= (fullHeight * 0.25f) && r.height() < (fullHeight * 0.88f)
+        }
+        val isSplitScreenMode = splitWindowCount >= 2
 
         // Inspect application windows carefully to avoid false positives on Recents / system overlays
-        for (win in windows) {
-            if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+        for (win in appWindows) {
             val root = win.root ?: continue
             val winPkg = root.packageName?.toString() ?: continue
             if (winPkg == packageName || winPkg == "com.android.systemui") continue
@@ -107,7 +143,8 @@ class FocusAccessibilityService : AccessibilityService() {
             val rect = Rect()
             win.getBoundsInScreen(rect)
             val winArea = rect.width().toLong() * rect.height().toLong()
-            val isRealPipWindow = fullArea > 0L &&
+            val isRealPipWindow = StudyRepository.blockFloatingWindows &&
+                fullArea > 0L &&
                 winArea > (fullArea * 0.03) &&
                 winArea < (fullArea * 0.45)
 
@@ -115,7 +152,12 @@ class FocusAccessibilityService : AccessibilityService() {
                 val match = blockedSnapshot.firstOrNull { it.packageName == winPkg && it.isBlocked }
                 if (match != null) {
                     blockedPkg = match.packageName
-                    isFloatingOrPip = isRealPipWindow
+                    if (isRealPipWindow) {
+                        isFloatingOrPip = true
+                        reasonType = "floating"
+                    } else if (StudyRepository.blockSplitScreen && isSplitScreenMode) {
+                        reasonType = "split_screen"
+                    }
                     break
                 }
                 // Only check Shorts/Reels on full-screen app windows, never tiny thumbnails/PiP
@@ -125,11 +167,16 @@ class FocusAccessibilityService : AccessibilityService() {
                         blockedPkg = winPkg
                         isShortsOnly = true
                         customReasonLabel = shortLabel
+                        reasonType = "shorts"
                         break
                     }
                 }
             } else if (winPkg == blockedPkg && isRealPipWindow) {
                 isFloatingOrPip = true
+                reasonType = "floating"
+                break
+            } else if (winPkg == blockedPkg && StudyRepository.blockSplitScreen && isSplitScreenMode) {
+                reasonType = "split_screen"
                 break
             }
         }
@@ -205,6 +252,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 putExtra("blocked_app_name", displayLabel)
                 putExtra("is_shorts_only", isShortsOnly && !isFloatingOrPip)
                 putExtra("was_pip", isFloatingOrPip)
+                putExtra("reason_type", reasonType)
             }
             startActivity(shieldIntent)
         }
@@ -307,6 +355,9 @@ class FocusAccessibilityService : AccessibilityService() {
         for (id in urlBarIds) {
             val nodes = root.findAccessibilityNodeInfosByViewId(id) ?: continue
             val urlText = nodes.firstOrNull()?.text?.toString()?.lowercase() ?: continue
+            if (StudyRepository.blockAdultContent && isAdultUrl(urlText)) {
+                return "Adult content (18+)"
+            }
             val match = StudyRepository.blockedWebsites.firstOrNull { site ->
                 site.isNotBlank() && urlText.contains(site.lowercase())
             }
@@ -348,6 +399,37 @@ class FocusAccessibilityService : AccessibilityService() {
             if (!txt.isNullOrBlank() && txt.length > 5) return txt
         }
         return null
+    }
+
+    private fun isAdultUrl(url: String): Boolean {
+        val keywords = listOf(
+            "pornhub", "xvideos", "xnxx", "xhamster", "redtube", "youporn",
+            "onlyfans", "chaturbate", "stripchat", "spankbang", "brazzers",
+            "rule34", "hentai", "nsfw", "xxx", "erotica"
+        )
+        return keywords.any { url.contains(it) }
+    }
+
+    private fun isUninstallAttempt(pkg: String): Boolean {
+        val isInstaller = pkg == "com.android.packageinstaller" ||
+            pkg == "com.google.android.packageinstaller" ||
+            pkg == "com.android.settings"
+        if (!isInstaller) return false
+        val root = rootInActiveWindow ?: return false
+        val text = collectSmallText(root, StringBuilder(), 0).lowercase()
+        val mentionsOurApp = text.contains("apexstudy") || text.contains("you study") || text.contains("ka17aan")
+        val mentionsUninstall = text.contains("uninstall") || text.contains("remove app") || text.contains("deactivate")
+        return mentionsOurApp && mentionsUninstall
+    }
+
+    private fun collectSmallText(node: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int): String {
+        if (node == null || depth > 4 || sb.length > 600) return sb.toString()
+        node.text?.let { if (it.isNotBlank()) sb.append(it).append(' ') }
+        node.contentDescription?.let { if (it.isNotBlank()) sb.append(it).append(' ') }
+        for (i in 0 until node.childCount) {
+            collectSmallText(node.getChild(i), sb, depth + 1)
+        }
+        return sb.toString()
     }
 
     override fun onInterrupt() {}

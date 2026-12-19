@@ -79,6 +79,10 @@ object StudyPrefs {
         StudyRepository.blockInstagramReels = p.getBoolean("block_ig_reels", true)
         StudyRepository.blockSnapchatSpotlight = p.getBoolean("block_snap_spotlight", true)
         StudyRepository.blockFacebookReels = p.getBoolean("block_fb_reels", true)
+        StudyRepository.blockSplitScreen = p.getBoolean("block_split_screen", true)
+        StudyRepository.blockFloatingWindows = p.getBoolean("block_floating_windows", true)
+        StudyRepository.uninstallProtectionEnabled = p.getBoolean("uninstall_protection_enabled", false)
+        StudyRepository.blockAdultContent = p.getBoolean("block_adult_content", true)
         val rawLimits = p.getString("app_daily_limits_json", "") ?: ""
         StudyRepository.appDailyLimitsMinutes.clear()
         if (rawLimits.trimStart().startsWith("{")) {
@@ -506,6 +510,10 @@ object StudyPrefs {
             putBoolean("block_ig_reels", StudyRepository.blockInstagramReels)
             putBoolean("block_snap_spotlight", StudyRepository.blockSnapchatSpotlight)
             putBoolean("block_fb_reels", StudyRepository.blockFacebookReels)
+            putBoolean("block_split_screen", StudyRepository.blockSplitScreen)
+            putBoolean("block_floating_windows", StudyRepository.blockFloatingWindows)
+            putBoolean("uninstall_protection_enabled", StudyRepository.uninstallProtectionEnabled)
+            putBoolean("block_adult_content", StudyRepository.blockAdultContent)
             putString("app_daily_limits_json", limitsJson.toString())
             putString("blocked_websites_csv", StudyRepository.blockedWebsites.joinToString(","))
             putInt("focus_xp", StudyRepository.focusXp)

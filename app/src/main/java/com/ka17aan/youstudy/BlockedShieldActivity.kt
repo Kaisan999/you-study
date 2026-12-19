@@ -44,6 +44,7 @@ class BlockedShieldActivity : ComponentActivity() {
     private var blockedAppNameState = mutableStateOf("This app")
     private var isShortsOnlyState = mutableStateOf(false)
     private var wasPipState = mutableStateOf(false)
+    private var reasonTypeState = mutableStateOf("app")
 
     private val bgObsidian = Color(0xFF0B0B0C)
     private val surfaceObsidian = Color(0xFF141416)
@@ -61,6 +62,7 @@ class BlockedShieldActivity : ComponentActivity() {
         blockedAppNameState.value = intent.getStringExtra("blocked_app_name")?.takeIf { it.isNotBlank() } ?: "This app"
         isShortsOnlyState.value = intent.getBooleanExtra("is_shorts_only", false)
         wasPipState.value = intent.getBooleanExtra("was_pip", false)
+        reasonTypeState.value = intent.getStringExtra("reason_type") ?: "app"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,6 +101,7 @@ class BlockedShieldActivity : ComponentActivity() {
             val blockedAppName = blockedAppNameState.value
             val isShortsOnly = isShortsOnlyState.value
             val wasPip = wasPipState.value
+            val reasonType = reasonTypeState.value
             val appIconBitmap = remember(blockedPkg) { loadAppIconBitmap(blockedPkg) }
 
             LaunchedEffect(isShortsOnly) {
@@ -320,11 +323,13 @@ class BlockedShieldActivity : ComponentActivity() {
                     }
                 }
             } else {
-                // Full-screen opaque instant Shield for full blocked apps / websites / PiP
-                val headlineText = if (wasPip) {
-                    "$blockedAppName PiP blocked\nduring Strict Mode"
-                } else {
-                    "$blockedAppName is blocked\nduring deep focus"
+                // Full-screen opaque instant Shield for apps / split screen / popup / uninstall / adult content
+                val headlineText = when {
+                    reasonType == "uninstall" -> "Cannot uninstall ApexStudy\nUninstall Protection is ON"
+                    reasonType == "split_screen" -> "Split screen is blocked\nfor $blockedAppName"
+                    reasonType == "floating" || wasPip -> "Popup window blocked\nfor $blockedAppName"
+                    reasonType == "adult" -> "Adult content blocked\nStay focused"
+                    else -> "$blockedAppName is blocked\nduring deep focus"
                 }
 
                 Box(
@@ -421,7 +426,13 @@ class BlockedShieldActivity : ComponentActivity() {
 
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Stay locked in. Your focus session protects your study time.",
+                                text = when (reasonType) {
+                                    "uninstall" -> "Disable Uninstall Protection inside ApexStudy Blocks settings when you intentionally want to remove the app."
+                                    "split_screen" -> "You cannot use blocked apps in split screen during your focus session."
+                                    "floating" -> "You cannot use blocked apps in a floating or PiP window during focus."
+                                    "adult" -> "Offline 18+ filter is active to protect your focus."
+                                    else -> "Stay locked in. Your focus session protects your study time."
+                                },
                                 color = textSecondary,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,

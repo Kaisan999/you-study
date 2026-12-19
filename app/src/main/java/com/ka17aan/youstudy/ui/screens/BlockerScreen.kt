@@ -1,6 +1,10 @@
 package com.ka17aan.youstudy.ui.screens
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import com.ka17aan.youstudy.service.ApexDeviceAdminReceiver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -312,6 +316,69 @@ fun BlockerScreen(onOpenSetup: () -> Unit, onBack: () -> Unit) {
             }
             ShortFeedToggleRow("Facebook Reels", "Block Facebook Reels feed", StudyRepository.blockFacebookReels) {
                 StudyRepository.blockFacebookReels = it
+                StudyPrefs.saveStats(context)
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Advanced Shield Protections (Uninstall, Split Screen, Floating Window, Adult Content)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Shield Protections", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Surface(shape = RoundedCornerShape(6.dp), color = colors.success.copy(alpha = 0.16f)) {
+                    Text("FREE", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.success, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val dpm = remember { context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager }
+            val adminComponent = remember { ComponentName(context, ApexDeviceAdminReceiver::class.java) }
+            val isAdminActive = remember(refreshTick, StudyRepository.uninstallProtectionEnabled) {
+                try { dpm?.isAdminActive(adminComponent) == true } catch (_: Exception) { false }
+            }
+
+            ShortFeedToggleRow(
+                "Uninstall Protection",
+                if (isAdminActive) "Active • Blocks uninstalling ApexStudy" else "Prevent removing app during focus",
+                StudyRepository.uninstallProtectionEnabled || isAdminActive
+            ) { enable ->
+                if (enable) {
+                    try {
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Keeps ApexStudy protected from accidental uninstall during study sessions.")
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {}
+                    StudyRepository.uninstallProtectionEnabled = true
+                } else {
+                    try { dpm?.removeActiveAdmin(adminComponent) } catch (_: Exception) {}
+                    StudyRepository.uninstallProtectionEnabled = false
+                }
+                StudyPrefs.saveStats(context)
+                refreshTick++
+            }
+            ShortFeedToggleRow(
+                "Block Split Screen",
+                "Cannot use blocked apps in split view",
+                StudyRepository.blockSplitScreen
+            ) {
+                StudyRepository.blockSplitScreen = it
+                StudyPrefs.saveStats(context)
+            }
+            ShortFeedToggleRow(
+                "Block Floating Window",
+                "Block popup & PiP windows of distractions",
+                StudyRepository.blockFloatingWindows
+            ) {
+                StudyRepository.blockFloatingWindows = it
+                StudyPrefs.saveStats(context)
+            }
+            ShortFeedToggleRow(
+                "Block Adult Content (18+)",
+                "Offline browser filter for adult sites",
+                StudyRepository.blockAdultContent
+            ) {
+                StudyRepository.blockAdultContent = it
                 StudyPrefs.saveStats(context)
             }
 
